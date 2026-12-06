@@ -40,7 +40,7 @@ VTEC_GROUPS = {
     "Wind": [("WI", "Y"), ("WI", "A"), ("HW", "W"), ("HW", "A")],
     "Flood": [("FL", "W"), ("FL", "A"), ("FL", "Y"),
               ("FA", "W"), ("FA", "A"), ("FA", "Y"),
-              ("FF", "W")],
+              ("FF", "W"), ("FF", "A")],
     "Severe": [("SV", "W"), ("TO", "W")],
 }
 TEXT_PREFIXES = {
