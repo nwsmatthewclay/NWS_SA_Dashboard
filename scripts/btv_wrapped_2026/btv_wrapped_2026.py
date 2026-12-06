@@ -34,7 +34,7 @@ VTEC_RE = re.compile(r"/([A-Z]{3})/([A-Z]{2})\\.([A-Z])/([A-Z])\\.(\\d{4})")
 
 # VTEC phenomena/significance combinations requested for the Wrapped categories.
 VTEC_GROUPS = {
-    "Winter Weather": [("WW", "W"), ("WW", "A"), ("WW", "Y"),
+    "Winter Weather": [("WS", "W"), ("WS", "A"), ("WW", "Y"),
                        ("IS", "W"), ("IS", "A"), ("IS", "Y"),
                        ("SQ", "W")],
     "Wind": [("WI", "Y"), ("WI", "A"), ("HW", "W"), ("HW", "A")],
