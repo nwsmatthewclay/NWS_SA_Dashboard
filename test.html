@@ -345,8 +345,8 @@
     alt="National Weather Service"
   >
   <div class="title">
-    <h1>LAKE CHAMPLAIN &amp; MOUNTAINS RECREATIONAL DASHBOARD</h1>
-    <p>Real-time conditions for outdoor recreation</p>
+    <h1>LAKE CHAMPLAIN BOATING DASHBOARD</h1>
+    <p>Boating conditions across the Northern, Broad, and Southern Waters</p>
   </div>
 </div>
       <div class="header-right">
@@ -460,7 +460,7 @@
   </div>
 
   <div class="footer">
-    Data provided by NWS &amp; NOAA GLERL &nbsp;|&nbsp; Refreshes automatically every 5 minutes
+    Data provided by NWS Burlington &amp; NOAA/NCEP GLWU &nbsp;|&nbsp; Refreshes automatically every 5 minutes
   </div>
 
 <script>
@@ -2104,6 +2104,10 @@ async function refreshBoatingTimeline_() {
     if(host) host.innerHTML='<div class="boating-status">Unable to retrieve GLWU boating guidance. '+String(err.message||err)+'</div>';
   }
 }
+
+// Load and refresh the GLWU boating outlook independently of the observation panels.
+refreshBoatingTimeline_();
+setInterval(refreshBoatingTimeline_, REFRESH_INTERVAL_MS);
 
 </script>
 </body>
