@@ -4,11 +4,11 @@ Focused year-to-date counts for WFO Burlington (BTV), designed for the Wrapped g
 
 ## Categories and counting rules
 
-- **Winter Weather:** Winter Storm Warnings/Watch (WS.W/WS.A), Winter Weather Advisories (WW.Y), Ice Storm Warnings/Watch (IS.W/IS.A), and Snow Squall Warnings (SQ.W).
-- **Wind:** Wind Advisories (WI.Y) and High Wind Warnings (HW.W).
+- **Winter Weather:** Winter Storm (WS), Winter Weather (WW), Ice Storm (IS), Snow Squall (SQ), Blizzard (BZ), Lake Effect Snow (LE), Snowfall (SN), Snow/Blowing Snow (SB), and Freezing Rain (ZR) warning/watch/advisory VTEC codes as applicable.
+- **Wind:** Wind Advisories/Warnings (WI.Y/WI.W) and High Wind Warnings (HW.W).
 - **Fire Weather:** FWF text-product issuances plus the manually supplied spot forecast request count. The two figures are also shown separately.
 - **Local Storm Reports:** LSR text-product issuances, not the individual reports inside each product.
-- **Flood:** River/areal flood watches, warnings, and advisories (FL and FA VTEC) plus Flash Flood Warnings (FF.W).
+- **Flood:** River/areal flood watches, warnings, and advisories (FL and FA VTEC) plus Flash Flood Watches/Warnings (FF.A/FF.W).
 - **Severe:** Severe Thunderstorm Warnings (SV.W) and Tornado Warnings (TO.W).
 - **AFD:** AFD text-product issuances.
 - **TAFs:** Four scheduled issuances per local calendar day. Amendments/corrections are not counted separately.
