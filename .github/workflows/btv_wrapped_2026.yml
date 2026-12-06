@@ -9,9 +9,14 @@ on:
         default: "2026-01-01"
         type: string
       end_date:
-        description: "Last UTC date (YYYY-MM-DD)"
+        description: "Last date (YYYY-MM-DD, inclusive)"
         required: true
         default: "2026-12-06"
+        type: string
+      spot_requests:
+        description: "Number of spot forecast requests"
+        required: true
+        default: "39"
         type: string
   push:
     paths:
@@ -43,6 +48,7 @@ jobs:
           python scripts/btv_wrapped_2026/btv_wrapped_2026.py \
             --start-date "${{ inputs.start_date || '2026-01-01' }}" \
             --end-date "${{ inputs.end_date || '2026-12-06' }}" \
+            --spot-requests "${{ inputs.spot_requests || '39' }}" \
             --outdir outputs/btv_wrapped_2026
 
       - name: Upload collection results
