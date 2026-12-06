@@ -36,3 +36,10 @@ The initial prefix rules include Wind Hazards, Winter Hazards, SPS, Fire Weather
 - LSR count here means LSR product issuances, not the number of individual reports inside those products.
 - Exact duplicate rows with the same UTC date, time, and PIL are collapsed; separate issue times remain separate issuances.
 - Review category mappings and reconcile archive coverage before publishing final Wrapped totals.
+
+
+## Run in GitHub Actions (no local Python installation required)
+
+Open the repository's **Actions** tab and select **BTV 2026 Wrapped - Collect IEM Products**. Choose **Run workflow**, enter the date range, and start the run. The CSV and JSON outputs are uploaded as the `btv-wrapped-2026-results` artifact. Download that artifact from the completed workflow run.
+
+The workflow also runs on pushes that modify this project folder or its workflow definition.
