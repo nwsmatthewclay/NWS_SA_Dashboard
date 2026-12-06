@@ -29,7 +29,7 @@ from pathlib import Path
 BASE = "https://mesonet.agron.iastate.edu/wx/afos/list.phtml"
 VTEC_BASE = "https://mesonet.agron.iastate.edu/json/vtec_events_bywfo.py"
 USER_AGENT = "BTV-2026-Wrapped-Research/2.0 (historical product-count project)"
-ENTRY_RE = re.compile(r"\\b([A-Z0-9]{3,6}BTV)\\s*@\\s*(\\d{2}:\\d{2})\\b")
+ENTRY_RE = re.compile(r"\b([A-Z0-9]{3,6}BTV)\s*@\s*(\d{2}:\d{2})\b")
 VTEC_RE = re.compile(r"/([A-Z]{3})/([A-Z]{2})\\.([A-Z])/([A-Z])\\.(\\d{4})")
 
 # VTEC phenomena/significance combinations requested for the Wrapped categories.
@@ -122,7 +122,7 @@ def main() -> int:
         try:
             page = fetch_day(day)
             text = html.unescape(re.sub(r"<[^>]+>", " ", page))
-            text = re.sub(r"\\s+", " ", text)
+            text = re.sub(r"\s+", " ", text)
             for pil, hhmm in ENTRY_RE.findall(text):
                 daily_rows.append({
                     "issue_date_utc": day.isoformat(),
