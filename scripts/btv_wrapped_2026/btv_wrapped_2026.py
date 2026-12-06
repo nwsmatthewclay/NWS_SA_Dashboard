@@ -76,8 +76,7 @@ def fetch_vtec_events(start: dt.date, end: dt.date, phenomena: str, significance
     # End is exclusive for the API so include the entire requested final day.
     params = urllib.parse.urlencode({
         "wfo": "BTV",
-        "start": f"{start.isoformat()}T00:00:00",
-        "end": f"{(end + dt.timedelta(days=1)).isoformat()}T00:00:00",
+        "year": start.year,
         "phenomena": phenomena,
         "significance": significance,
         "fmt": "csv",
