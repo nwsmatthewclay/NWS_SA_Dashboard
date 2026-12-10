@@ -142,6 +142,7 @@ async function archivePendingRows(env, runId) {
     groups.get(day).push(row);
   }
 
+  let archivedCount = 0;
   for (const [day, rows] of groups.entries()) {
     const lines = rows.map(row => JSON.stringify(row)).join("\n") + "\n";
     const stream = new CompressionStream("gzip");
@@ -163,17 +164,19 @@ async function archivePendingRows(env, runId) {
         row_count: String(rows.length)
       }
     });
-  }
 
-  const archivedAt = Math.floor(Date.now() / 1000);
-  const updates = pending.map(row =>
-    env.DB.prepare("UPDATE observations SET archived_at = ? WHERE id = ?")
-      .bind(archivedAt, row.id)
-  );
-  for (let offset = 0; offset < updates.length; offset += 50) {
-    await env.DB.batch(updates.slice(offset, offset + 50));
+    // Mark each date archived only after its R2 object has been written.
+    const archivedAt = Math.floor(Date.now() / 1000);
+    const updates = rows.map(row =>
+      env.DB.prepare("UPDATE observations SET archived_at = ? WHERE id = ?")
+        .bind(archivedAt, row.id)
+    );
+    for (let offset = 0; offset < updates.length; offset += 50) {
+      await env.DB.batch(updates.slice(offset, offset + 50));
+    }
+    archivedCount += rows.length;
   }
-  return pending.length;
+  return archivedCount;
 }
 
 async function runIngestion(env) {
