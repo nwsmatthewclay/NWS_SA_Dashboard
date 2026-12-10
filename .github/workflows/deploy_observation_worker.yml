@@ -4,7 +4,9 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "cloudflare/**"
+      - "cloudflare/worker.js"
+      - "cloudflare/wrangler.toml"
+      - "cloudflare/README.md"
       - ".github/workflows/deploy_observation_worker.yml"
 
 permissions:
