@@ -3,6 +3,7 @@ name: Deploy BTV TAF Verification Worker
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - "cloudflare/taf-verification/**"
       - ".github/workflows/deploy_taf_verification_worker.yml"
