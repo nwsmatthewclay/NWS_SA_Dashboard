@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS observations (
   observed_flight_category TEXT,
   raw_json TEXT NOT NULL,
   record_hash TEXT NOT NULL,
+  archived_at INTEGER,
   first_seen_at INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL,
   FOREIGN KEY (station) REFERENCES stations(station),
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
   status TEXT NOT NULL,
   rows_received INTEGER NOT NULL DEFAULT 0,
   rows_inserted INTEGER NOT NULL DEFAULT 0,
+  rows_archived INTEGER NOT NULL DEFAULT 0,
   stations_queried INTEGER NOT NULL DEFAULT 0,
   error_message TEXT
 );
