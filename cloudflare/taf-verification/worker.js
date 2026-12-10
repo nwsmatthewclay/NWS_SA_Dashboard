@@ -89,7 +89,7 @@ function getCeiling(record) {
   for (let layer = 1; layer <= 6; layer++) {
     const cover = String(record["skyc" + layer] || "").trim().toUpperCase();
     const height = numberOrNull(record["skyl" + layer]);
-    if (cover) skyConditionReported = true;
+    if (cover && cover !== "M") skyConditionReported = true;
     if (["BKN", "OVC", "VV"].includes(cover) && height !== null) return height;
   }
   // A reported clear, few, or scattered sky has no ceiling. Use a high
