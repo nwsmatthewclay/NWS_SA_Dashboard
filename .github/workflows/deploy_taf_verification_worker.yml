@@ -1,0 +1,46 @@
+name: Deploy BTV TAF Verification Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/taf-verification/**"
+      - ".github/workflows/deploy_taf_verification_worker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TAF_INGEST_SECRET: ${{ secrets.TAF_INGEST_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip deployment when Cloudflare credentials are not configured
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
+        run: echo "::notice::Deployment skipped. Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+
+      - name: Install Wrangler
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: npm install --global wrangler@4
+
+      - name: Validate D1 database ID
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if grep -q "REPLACE_WITH_D1_DATABASE_ID" cloudflare/taf-verification/wrangler.toml; then
+            echo "::error::Create the btv-taf-verification D1 database and replace the placeholder database_id in wrangler.toml."
+            exit 1
+          fi
+
+      - name: Deploy Worker
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: wrangler deploy --config cloudflare/taf-verification/wrangler.toml
+
+      - name: Set optional manual-ingest secret
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.TAF_INGEST_SECRET != '' }}
+        run: printf '%s' "$TAF_INGEST_SECRET" | wrangler secret put INGEST_SECRET --config cloudflare/taf-verification/wrangler.toml
