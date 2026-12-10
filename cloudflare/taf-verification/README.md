@@ -89,7 +89,7 @@ Historical R2 query/re-hydration endpoints will be added before the dashboard is
 - Five-minute observations are not interpolated or fabricated.
 - A missing visibility or ceiling value produces a null observed flight category rather than an assumed category.
 - Duplicate source rows are ignored using a SHA-256 hash and a unique station/time/report/hash key. A changed source row at the same valid time is retained as a separate version.
-- The ceiling parser checks up to six cloud layers and uses the lowest BKN, OVC, or VV layer.
+- The ceiling parser checks up to six cloud layers and uses the lowest BKN, OVC, or VV layer. If a sky condition is explicitly reported but no ceiling layer exists (for example CLR, FEW, or SCT), it treats the ceiling as unlimited; if sky information is absent, ceiling remains unknown.
 - Flight category thresholds are VFR (>5 SM and >3,000 ft), MVFR (3–5 SM or 1,000–3,000 ft), IFR (1 to <3 SM or 500–999 ft), and LIFR (<1 SM or <500 ft). Boundary and missing-data behavior will be covered by tests before production verification is enabled.
 
 ## Known limitations in this increment
