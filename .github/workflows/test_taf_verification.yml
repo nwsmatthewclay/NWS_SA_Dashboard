@@ -1,0 +1,51 @@
+name: Test TAF Verification Foundation
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/taf-verification/**"
+      - ".github/workflows/test_taf_verification.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/taf-verification/**"
+      - ".github/workflows/test_taf_verification.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare/taf-verification/worker.js
+
+      - name: Validate D1 schema with SQLite
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          schema = Path("cloudflare/taf-verification/schema.sql").read_text()
+          connection = sqlite3.connect(":memory:")
+          connection.executescript(schema)
+          tables = {
+              row[0]
+              for row in connection.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              )
+          }
+          expected = {"stations", "observations", "taf_products", "ingest_runs"}
+          missing = expected - tables
+          if missing:
+              raise SystemExit(f"Missing expected tables: {sorted(missing)}")
+          station_count = connection.execute(
+              "SELECT COUNT(*) FROM stations"
+          ).fetchone()[0]
+          if station_count != 7:
+              raise SystemExit(f"Expected 7 seeded stations, found {station_count}")
+          print("Schema valid; all four tables and seven stations are present.")
+          PY
