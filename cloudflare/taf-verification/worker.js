@@ -126,6 +126,56 @@ async function ensureStations(db) {
   await db.batch(statements);
 }
 
+async function archivePendingRows(env, runId) {
+  const pendingResult = await env.DB.prepare(
+    "SELECT id, station, valid_time, report_type, source, visibility_sm, ceiling_ft, observed_flight_category, raw_json, record_hash " +
+    "FROM observations WHERE archived_at IS NULL ORDER BY valid_time LIMIT 10000"
+  ).all();
+  const pending = pendingResult.results || [];
+  if (!pending.length) return 0;
+
+  const groups = new Map();
+  for (const row of pending) {
+    const date = new Date(row.valid_time * 1000);
+    const day = date.toISOString().slice(0, 10);
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(row);
+  }
+
+  for (const [day, rows] of groups.entries()) {
+    const lines = rows.map(row => JSON.stringify(row)).join("\\n") + "\\n";
+    const stream = new CompressionStream("gzip");
+    const writer = stream.writable.getWriter();
+    await writer.write(new TextEncoder().encode(lines));
+    await writer.close();
+    const compressed = await new Response(stream.readable).arrayBuffer();
+    const key = "taf-verification/observations/" + day.slice(0, 4) + "/" +
+      day.slice(5, 7) + "/" + day.slice(8, 10) + "/run-" + runId + ".ndjson.gz";
+    await env.ARCHIVE.put(key, compressed, {
+      httpMetadata: {
+        contentType: "application/x-ndjson",
+        contentEncoding: "gzip"
+      },
+      customMetadata: {
+        source: SOURCE,
+        observation_date: day,
+        run_id: String(runId),
+        row_count: String(rows.length)
+      }
+    });
+  }
+
+  const archivedAt = Math.floor(Date.now() / 1000);
+  const updates = pending.map(row =>
+    env.DB.prepare("UPDATE observations SET archived_at = ? WHERE id = ?")
+      .bind(archivedAt, row.id)
+  );
+  for (let offset = 0; offset < updates.length; offset += 50) {
+    await env.DB.batch(updates.slice(offset, offset + 50));
+  }
+  return pending.length;
+}
+
 async function runIngestion(env) {
   const startedAt = Math.floor(Date.now() / 1000);
   const runInsert = await env.DB.prepare(
@@ -198,15 +248,24 @@ async function runIngestion(env) {
       inserted += results.reduce((total, result) => total + (result.meta.changes || 0), 0);
     }
 
+    const archived = await archivePendingRows(env, runId);
+
+    // Keep D1 as the fast 90-day working set. R2 is the durable archive.
+    const retentionCutoff = Math.floor(Date.now() / 1000) - (90 * 24 * 60 * 60);
     await env.DB.prepare(
-      "UPDATE ingest_runs SET completed_at = ?, status = 'success', rows_received = ?, rows_inserted = ? WHERE id = ?"
-    ).bind(Math.floor(Date.now() / 1000), records.length, inserted, runId).run();
+      "DELETE FROM observations WHERE valid_time < ? AND archived_at IS NOT NULL"
+    ).bind(retentionCutoff).run();
+
+    await env.DB.prepare(
+      "UPDATE ingest_runs SET completed_at = ?, status = 'success', rows_received = ?, rows_inserted = ?, rows_archived = ? WHERE id = ?"
+    ).bind(Math.floor(Date.now() / 1000), records.length, inserted, archived, runId).run();
 
     return {
       success: true,
       run_id: runId,
       rows_received: records.length,
       rows_inserted: inserted,
+      rows_archived: archived,
       stations: STATIONS,
       source: SOURCE
     };
