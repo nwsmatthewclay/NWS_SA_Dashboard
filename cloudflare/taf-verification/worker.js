@@ -85,12 +85,16 @@ function parseValidTime(value) {
 }
 
 function getCeiling(record) {
+  let skyConditionReported = false;
   for (let layer = 1; layer <= 6; layer++) {
-    const cover = String(record["skyc" + layer] || "").toUpperCase();
+    const cover = String(record["skyc" + layer] || "").trim().toUpperCase();
     const height = numberOrNull(record["skyl" + layer]);
+    if (cover) skyConditionReported = true;
     if (["BKN", "OVC", "VV"].includes(cover) && height !== null) return height;
   }
-  return null;
+  // A reported clear, few, or scattered sky has no ceiling. Use a high
+  // sentinel value so visibility alone can determine the flight category.
+  return skyConditionReported ? 99999 : null;
 }
 
 function flightCategory(visibility, ceiling) {
