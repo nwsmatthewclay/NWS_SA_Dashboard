@@ -143,7 +143,7 @@ async function archivePendingRows(env, runId) {
   }
 
   for (const [day, rows] of groups.entries()) {
-    const lines = rows.map(row => JSON.stringify(row)).join("\\n") + "\\n";
+    const lines = rows.map(row => JSON.stringify(row)).join("\n") + "\n";
     const stream = new CompressionStream("gzip");
     const writer = stream.writable.getWriter();
     await writer.write(new TextEncoder().encode(lines));
