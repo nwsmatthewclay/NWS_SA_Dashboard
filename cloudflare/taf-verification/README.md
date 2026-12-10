@@ -1,0 +1,94 @@
+# BTV TAF Verification — Phase 1
+
+This folder contains the first-stage data archive for the BTV TAF Verification project.
+
+## Scope
+
+Initial stations:
+- KBTV — Burlington
+- KPBG — Plattsburgh
+- KEFK — Newport
+- KMSS — Massena
+- KRUT — Rutland
+- KMPV — Montpelier
+- KSLK — Saranac Lake
+
+Verification scope for the first release is flight category only: VFR, MVFR, IFR, and LIFR.
+
+## Data sources
+
+### Observations
+
+The Worker requests IEM's ASOS archive with `report_type=1`, which is the HFMETAR / five-minute ASOS report type. It requests a three-hour overlapping window and stores each returned observation with its original UTC valid time and complete source row.
+
+IEM's standard archive is synchronized approximately every ten minutes. The scheduled Worker runs hourly, following IEM's guidance to avoid excessive polling. The three-hour overlap protects against delayed archive updates and missed scheduled runs.
+
+Endpoint:
+https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py
+
+### TAFs
+
+The database includes a `taf_products` table for original TAF text, issuance time, validity, amendment status, and source metadata. Historical and live TAF ingestion will be added in the next Phase 1 increment after the observation feed is validated.
+
+IEM TAF archive:
+https://mesonet.agron.iastate.edu/request/taf.php
+
+## Storage and retention
+
+- D1 is the queryable, permanent structured archive.
+- No automatic 90-day deletion is configured.
+- The dashboard can default to a recent 90-day view while retaining older records for historical research.
+- Raw source rows are stored as JSON in D1. An R2 export/backup process can be added after the first ingestion is validated.
+
+## Database setup
+
+From the repository root, create the D1 database:
+
+```bash
+npx wrangler d1 create btv-taf-verification
+```
+
+Copy the returned database ID into `wrangler.toml`.
+
+Apply the schema:
+
+```bash
+npx wrangler d1 execute btv-taf-verification --remote --file=cloudflare/taf-verification/schema.sql
+```
+
+Deploy the Worker:
+
+```bash
+npx wrangler deploy --config cloudflare/taf-verification/wrangler.toml
+```
+
+The Worker requires a D1 binding named `DB`. Optionally configure `INGEST_SECRET` as a Worker secret to enable the authenticated manual ingestion endpoint:
+
+```bash
+npx wrangler secret put INGEST_SECRET --config cloudflare/taf-verification/wrangler.toml
+```
+
+## Endpoints
+
+- `GET /health` — database and latest-ingestion status.
+- `GET /stations` — initial station inventory and latest observation time.
+- `GET /observations?station=KBTV&limit=500` — recent observations.
+- `GET /observations?station=KBTV&start=2026-12-01T00:00:00Z&end=2026-12-02T00:00:00Z` — date-filtered observations.
+- `POST /admin/ingest` — authenticated manual ingestion when `INGEST_SECRET` is configured.
+
+## Important verification notes
+
+- All timestamps are stored as Unix seconds in UTC.
+- The complete IEM row is retained in `raw_json`.
+- Five-minute observations are not interpolated or fabricated.
+- A missing visibility or ceiling value produces a null observed flight category rather than an assumed category.
+- Duplicate source rows are ignored using a SHA-256 hash and a unique station/time/report/hash key. A changed source row at the same valid time is retained as a separate version.
+- The first-stage ceiling parser checks up to six cloud layers and uses the lowest BKN, OVC, or VV layer.
+- Flight category thresholds are VFR (>5 SM and >3,000 ft), MVFR (3–5 SM or 1,000–3,000 ft), IFR (1 to <3 SM or 500–999 ft), and LIFR (<1 SM or <500 ft). Boundary and missing-data behavior will be covered by tests before production verification is enabled.
+
+## Known limitations in this increment
+
+- The IEM observation ingestion path is implemented; it must be deployed and validated against actual IEM responses before it is considered operational.
+- The TAF table is present, but TAF retrieval and parsing are not yet enabled.
+- The initial flight category calculation is intentionally conservative and requires both visibility and ceiling. We will validate sky-layer field names and edge cases against live station records before using scores operationally.
+- No observation cleanup or 90-day deletion job is configured.
