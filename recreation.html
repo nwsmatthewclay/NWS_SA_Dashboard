@@ -193,7 +193,7 @@
 
     .gauge-card {
       background: var(--card-bg); border: 1px solid var(--border);
-      border-radius: 9px; padding: 11px; text-align: center;
+      border-radius: 9px; padding: 7px 8px; text-align: center;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .gauge-card:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(15,42,74,0.12); }
@@ -222,10 +222,10 @@
     .stale-badge {
       display: inline-flex; align-items: center; gap: 4px;
       background: var(--red); color: #fff; font-size: 9px; font-weight: 800;
-      letter-spacing: 0.3px; padding: 2px 7px; border-radius: 999px;
-      margin: 2px 0 5px;
+      letter-spacing: 0.2px; padding: 2px 6px; border-radius: 999px;
+      margin: 1px 0 3px;
     }
-    .gust-only-note { font-size: 9.5px; color: var(--text-dim); font-style: italic; margin-top: -3px; margin-bottom: 4px; }
+    .gust-only-note { font-size: 8px; line-height: 1.15; color: var(--text-dim); font-style: italic; margin-top: -2px; margin-bottom: 2px; }
     /* Locked size — without this, a card with more content below it (like
        Valcour Buoy's water+wave line) would compress this smaller than every
        other card's barb under flexbox's default shrink-to-fit behavior,
@@ -234,33 +234,36 @@
        size on this card has to stay within a budget that actually fits the
        fixed row height — the previous round's sizes were too big in total,
        which is what caused the overflow into the row below. */
-    .gauge-card svg.wind-barb-svg { flex-shrink: 0; }
-    .gauge-card h3 { margin: 0; font-size: 14px; color: #1a1a1a; }
-    .gauge-card .region { font-size: 11px; font-weight: 700; margin: 2px 0 5px; }
+    .gauge-card svg.wind-barb-svg {
+      width: min(100%, 170px); height: 86px; flex: 0 0 86px;
+      align-self: center; margin: 0 auto;
+    }
+    .gauge-card h3 { margin: 0; font-size: 12px; line-height: 1.2; color: #1a1a1a; }
+    .gauge-card .region { font-size: 9px; font-weight: 700; margin: 2px 0 3px; }
     .region.blue { color: var(--blue); }
     .region.purple { color: var(--purple); }
     .region.green { color: var(--green); }
 
-    .metar-line { font-family: 'Courier New', Courier, monospace; font-size: 19px; font-weight: 800; color: #1a1a1a; margin-top: -2px; letter-spacing: 0.5px; }
+    .metar-line { font-family: 'Courier New', Courier, monospace; font-size: 15px; line-height: 1.15; font-weight: 800; color: #1a1a1a; margin-top: -1px; letter-spacing: 0.2px; }
     .metar-gust { color: var(--red); }
 
     .temp-row {
-      border-top: 1px solid var(--border); margin-top: 9px; padding-top: 7px;
+      border-top: 1px solid var(--border); margin-top: 5px; padding-top: 4px;
       display: flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .temp-row .temp { font-size: 17px; font-weight: 700; color: var(--blue); }
-    .temp-row .feels { font-size: 10.5px; color: var(--text-dim); }
+    .temp-row .temp { font-size: 14px; font-weight: 700; color: var(--blue); }
+    .temp-row .feels { font-size: 9px; color: var(--text-dim); }
     .water-row {
       display: flex; align-items: center; justify-content: center; gap: 5px;
-      font-size: 11px; color: var(--text-dim); margin-top: 4px;
+      font-size: 9px; color: var(--text-dim); margin-top: 3px;
     }
     .water-row .water-temp { font-weight: 700; color: #1a7ac9; }
     .wave-row {
       display: flex; align-items: center; justify-content: center; gap: 5px;
-      font-size: 11px; color: var(--text-dim); margin-top: 2px;
+      font-size: 9px; color: var(--text-dim); margin-top: 2px;
     }
     .wave-row .wave-height { font-weight: 700; color: #1a7ac9; }
-    .updated-row { font-size: 9px; color: var(--text-dim); margin-top: 5px; }
+    .updated-row { font-size: 8px; line-height: 1.15; color: var(--text-dim); margin-top: 3px; }
 
     /* ---------- RECREATIONAL TEXT FORECAST ---------- */
     .rec-forecast {
