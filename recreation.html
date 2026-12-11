@@ -193,7 +193,7 @@
 
     .gauge-card {
       background: var(--card-bg); border: 1px solid var(--border);
-      border-radius: 9px; padding: 7px 8px; text-align: center;
+      border-radius: 9px; padding: 12px 10px; text-align: center;
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .gauge-card:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(15,42,74,0.12); }
@@ -235,35 +235,35 @@
        fixed row height — the previous round's sizes were too big in total,
        which is what caused the overflow into the row below. */
     .gauge-card svg.wind-barb-svg {
-      width: min(100%, 200px); height: 120px; flex: 0 0 120px;
+      width: min(100%, 210px); height: 170px; flex: 0 0 170px;
       align-self: center; margin: 0 auto;
     }
-    .gauge-card h3 { margin: 0; font-size: 16px; line-height: 1.2; color: #1a1a1a; }
-    .gauge-card .region { font-size: 12px; font-weight: 700; margin: 3px 0 5px; }
+    .gauge-card h3 { margin: 0; font-size: 20px; line-height: 1.2; color: #1a1a1a; }
+    .gauge-card .region { font-size: 14px; font-weight: 700; margin: 3px 0 5px; }
     .region.blue { color: var(--blue); }
     .region.purple { color: var(--purple); }
     .region.green { color: var(--green); }
 
-    .metar-line { font-family: 'Courier New', Courier, monospace; font-size: 18px; line-height: 1.2; font-weight: 800; color: #1a1a1a; margin-top: -1px; letter-spacing: 0.2px; }
+    .metar-line { font-family: 'Courier New', Courier, monospace; font-size: 22px; line-height: 1.2; font-weight: 800; color: #1a1a1a; margin-top: -1px; letter-spacing: 0.2px; }
     .metar-gust { color: var(--red); }
 
     .temp-row {
-      border-top: 1px solid var(--border); margin-top: 7px; padding-top: 6px;
+      border-top: 1px solid var(--border); margin-top: 9px; padding-top: 8px;
       display: flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .temp-row .temp { font-size: 19px; font-weight: 700; color: var(--blue); }
-    .temp-row .feels { font-size: 12px; color: var(--text-dim); }
+    .temp-row .temp { font-size: 23px; font-weight: 700; color: var(--blue); }
+    .temp-row .feels { font-size: 14px; color: var(--text-dim); }
     .water-row {
       display: flex; align-items: center; justify-content: center; gap: 5px;
-      font-size: 12px; color: var(--text-dim); margin-top: 5px;
+      font-size: 14px; color: var(--text-dim); margin-top: 7px;
     }
     .water-row .water-temp { font-weight: 700; color: #1a7ac9; }
     .wave-row {
       display: flex; align-items: center; justify-content: center; gap: 5px;
-      font-size: 12px; color: var(--text-dim); margin-top: 4px;
+      font-size: 14px; color: var(--text-dim); margin-top: 6px;
     }
     .wave-row .wave-height { font-weight: 700; color: #1a7ac9; }
-    .updated-row { font-size: 10px; line-height: 1.15; color: var(--text-dim); margin-top: 3px; }
+    .updated-row { font-size: 11px; line-height: 1.15; color: var(--text-dim); margin-top: 3px; }
 
     /* ---------- RECREATIONAL TEXT FORECAST ---------- */
     .rec-forecast {
@@ -1610,12 +1610,12 @@ function windBarbSVG(sustainedMph, directionDeg, gustMph, isMountain) {
   // cy moved up from the box's visual center: a southerly wind rotates the shaft
   // to point DOWNWARD from the dot, and centered at 78 that left only ~2 units of
   // clearance before the METAR text sitting right below this SVG — now ~12.
-  var cx = 110, cy = 62, staffLen = 50;
+  var cx = 110, cy = 88, staffLen = 70;
   var colorBasis = sustainedMph != null ? sustainedMph : gustMph;
   var color = windSpeedColor_(colorBasis, isMountain);
 
   if (sustainedMph == null || directionDeg == null || isNaN(sustainedMph) || isNaN(directionDeg)) {
-    return '<svg class="wind-barb-svg" viewBox="0 0 220 130" width="100%" height="112" xmlns="http://www.w3.org/2000/svg">' +
+    return '<svg class="wind-barb-svg" viewBox="0 0 220 180" width="100%" height="170" xmlns="http://www.w3.org/2000/svg">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="5" fill="none" stroke="' + color + '" stroke-width="2" /></svg>';
   }
 
@@ -1623,7 +1623,7 @@ function windBarbSVG(sustainedMph, directionDeg, gustMph, isMountain) {
   var rounded = Math.round(knots / 5) * 5;
   var isCalm = rounded < 3;
 
-  var svg = '<svg class="wind-barb-svg" viewBox="0 0 220 130" width="100%" height="112" xmlns="http://www.w3.org/2000/svg">';
+  var svg = '<svg class="wind-barb-svg" viewBox="0 0 220 180" width="100%" height="170" xmlns="http://www.w3.org/2000/svg">';
   svg += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="' + color + '" />';
 
   if (!isCalm) {
