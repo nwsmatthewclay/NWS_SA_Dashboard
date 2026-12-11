@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lake Champlain & Mountains Recreational Dashboard</title>
+  <title>Lake Champlain Recreational Dashboard</title>
   <style>
     :root {
       --navy: #0f2a4a;
@@ -167,10 +167,10 @@
   to { transform: rotate(360deg); }
 }
 
-    /* ---------- LAYOUT: all 6 gauges (left, 2 cols x 3 rows) | map | wave graphs (right) ---------- */
+    /* ---------- LAYOUT: 4 Lake Champlain gauges (left, 2 cols x 2 rows) | map | wave graphs (right) ---------- */
     .gauge-col-all {
       flex: 0 0 520px; min-width: 0; min-height: 0;
-      display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr);
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr));
       gap: 12px;
     }
     .gauge-col-all .gauge-card { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
@@ -298,7 +298,7 @@
     alt="National Weather Service"
   >
   <div class="title">
-    <h1>LAKE CHAMPLAIN &amp; MOUNTAINS RECREATIONAL DASHBOARD</h1>
+    <h1>LAKE CHAMPLAIN RECREATIONAL DASHBOARD</h1>
     <p>Real-time conditions for outdoor recreation</p>
   </div>
 </div>
@@ -332,7 +332,7 @@
       <div class="source-item">
         <h4>Wind barb &amp; card border colors</h4>
         <p>Lake stations: <strong style="color:#3fae4a">green</strong> under 15 mph, <strong style="color:#b8860b">yellow</strong> 15&ndash;25 mph, <strong style="color:#c0392b">red</strong> above 25 mph.
-        Mountain stations (Mt. Mansfield, Whiteface) use raised thresholds since exposed summits run windier in normal conditions: <strong style="color:#3fae4a">green</strong> under 30 mph, <strong style="color:#b8860b">yellow</strong> 30&ndash;45 mph, <strong style="color:#c0392b">red</strong> above 45 mph. Based on sustained wind speed (or gust, if sustained isn't available).</p>
+        Based on sustained wind speed (or gust, if sustained isn't available).</p>
       </div>
 
       <div class="source-item">
@@ -341,17 +341,6 @@
         <span class="src-tag">NWS + IEM + USGS</span>
       </div>
 
-      <div class="source-item">
-        <h4>Mt. Mansfield</h4>
-        <p>Sustained wind, gust, and direction from NWS's hourly "RRS" text product (SHEF-encoded, issued by NWS Burlington). Temperature from the IEM RR2BTV product, using the latest MMNV1 TAIRGZZ observation.</p>
-        <span class="src-tag">NWS RRS + IEM RR2BTV</span>
-      </div>
-
-      <div class="source-item">
-        <h4>Whiteface</h4>
-        <p>Atmospheric Sciences Research Center (University at Albany) Whiteface Mountain Field Station API &mdash; a summit weather station independent of the NWS network.</p>
-        <span class="src-tag">ASRC / SUNY Albany</span>
-      </div>
 
       <div class="source-item">
         <h4>Valcour Buoy</h4>
@@ -468,8 +457,6 @@ var STATIONS = [
   { id: 'burton_island',   name: 'Burton Island',    region: 'Lake Champlain', regionColor: 'blue',   tempLabel: 'Feels Like', noaaId: 'UVM01', iemNetwork: 'VTWAC', iemCoopNetwork: null,      source: null,   gaugeMax: 50, usgsSite: '04295000', ndbcId: null,    lat: 44.77,   lon: -73.21 },
   { id: 'diamond_island',  name: 'Diamond Island',   region: 'Lake Champlain', regionColor: 'blue',   tempLabel: 'Feels Like', noaaId: 'UVM03', iemNetwork: 'VTWAC', iemCoopNetwork: null,      source: null,   gaugeMax: 50, usgsSite: '04294413', ndbcId: null,    lat: 44.03,   lon: -73.43 },
   { id: 'valcour_buoy',    name: 'Valcour Buoy',     region: 'Lake Champlain', regionColor: 'blue',   tempLabel: 'Feels Like', noaaId: null,    iemNetwork: null,    iemCoopNetwork: null,      source: 'lcri', gaugeMax: 50, usgsSite: null,        ndbcId: '45178', staleThresholdMin: 150, lat: 44.603,  lon: -73.394 },
-  { id: 'whiteface',       name: 'Whiteface',        region: 'Adirondacks',    regionColor: 'purple', tempLabel: 'Wind Chill', noaaId: null,    iemNetwork: null,    iemCoopNetwork: null,      source: 'wfms', gaugeMax: 80, usgsSite: null,        ndbcId: null,    lat: 44.3658, lon: -73.9028 },
-  { id: 'mt_mansfield',    name: 'Mt. Mansfield',    region: 'Green Mountains', regionColor: 'green', tempLabel: 'Wind Chill', noaaId: 'MMNV1', iemNetwork: null,    iemCoopNetwork: 'VT_COOP', source: null,   gaugeMax: 80, usgsSite: null,        ndbcId: null,    rrsPil: 'RRSBTV', lat: 44.5437, lon: -72.8092 }
 ];
 
 var HAZARD_EVENT_TYPES = [
@@ -1797,8 +1784,8 @@ function buildGaugeCard(station) {
   return card;
 }
 
-// All 6 stations stacked in one column, evenly sized (via the
-// .gauge-col-all .gauge-card flex:1 CSS rule) to fill the available height.
+// Four Lake Champlain stations arranged in a 2x2 grid; mountain stations
+// are displayed separately on mountain.html.
 function renderGauges(stations) {
   var col = document.getElementById('gaugeColAll');
   col.innerHTML = '';
