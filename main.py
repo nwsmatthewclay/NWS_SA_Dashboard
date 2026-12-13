@@ -170,6 +170,33 @@ WINTER_SOUNDING_FIELDS = [
 ]
 
 
+def validate_winter_profile(sounding):
+    """Reject malformed BUFKIT profiles before diagnostics or archival."""
+    required = ["PRES", "HGHT", "TMPC", "TMWC", "DWPC"]
+    if not all(col in sounding.columns for col in required) or len(sounding) < 10:
+        return False, "missing fields or too few levels"
+
+    p = pd.to_numeric(sounding["PRES"], errors="coerce").to_numpy()
+    z = pd.to_numeric(sounding["HGHT"], errors="coerce").to_numpy()
+    t = pd.to_numeric(sounding["TMPC"], errors="coerce").to_numpy()
+    tw = pd.to_numeric(sounding["TMWC"], errors="coerce").to_numpy()
+    td = pd.to_numeric(sounding["DWPC"], errors="coerce").to_numpy()
+
+    if not all(np.isfinite(x).all() for x in (p, z, t, tw, td)):
+        return False, "non-finite thermodynamic/vertical values"
+    if np.any((p < 100) | (p > 1100)):
+        return False, "pressure outside 100-1100 hPa"
+    if np.any((z < -500) | (z > 30000)):
+        return False, "height outside -500 to 30000 m"
+    if np.any((t < -110) | (t > 65) | (tw < -110) | (tw > 65) | (td < -120) | (td > 60)):
+        return False, "temperature outside physical bounds"
+    if np.nanmedian(np.diff(p)) >= 0 or np.nanmedian(np.diff(z)) <= 0:
+        return False, "pressure/height ordering is not physically consistent"
+    if np.mean(np.diff(p) < 0) < 0.90 or np.mean(np.diff(z) > 0) < 0.90:
+        return False, "profile is not predominantly monotonic"
+    return True, "ok"
+
+
 def archive_winter_sounding_run(model, site, run, forecast_profiles):
     """
     Retain the latest four distinct BUFKIT model cycles for each model/site.
@@ -2610,6 +2637,22 @@ for model in MODELS:
                 data,
                 columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "CFRL", "HGHT"],
             )
+
+            # GFS-MOS BUFKIT has a distinct record layout. Until its column
+            # boundaries are confirmed, never let a malformed decode enter
+            # operational diagnostics or the winter sounding archive.
+            if model == "gfs":
+                profile_ok, profile_reason = validate_winter_profile(sounding)
+                if not profile_ok:
+                    print(
+                        f"  GFS FORMAT DIAGNOSTIC {site.upper()} FH{hour}: "
+                        f"{profile_reason}; header={block[header_idx].strip()!r}"
+                    )
+                    if hour == 0:
+                        sample = block[header_idx + 1:header_idx + 13]
+                        for sample_line in sample:
+                            print(f"    GFS RAW: {sample_line!r}")
+                    continue
 
             # Preserve the complete vertical profile for the four-run winter archive.
             winter_forecast_profiles.append({
