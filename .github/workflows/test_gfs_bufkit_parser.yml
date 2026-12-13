@@ -34,6 +34,10 @@ jobs:
   test-gfs-parser:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [kbtv, kpbg, kmss, kslk, rut, kmpv, 1v4, kefk]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,4 +46,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run isolated GFS BUFKIT diagnostic
-        run: python tools/gfs_bufkit_parser_test.py --site "${{ inputs.site || 'kbtv' }}" --max-hours "${{ inputs.max_hours || '141' }}"
+        if: github.event_name == 'push'
+        run: python tools/gfs_bufkit_parser_test.py --site "${{ matrix.site }}" --max-hours "141"
+      - name: Run selected-site diagnostic
+        if: github.event_name == 'workflow_dispatch' && matrix.site == inputs.site
+        run: python tools/gfs_bufkit_parser_test.py --site "${{ inputs.site }}" --max-hours "${{ inputs.max_hours }}"
