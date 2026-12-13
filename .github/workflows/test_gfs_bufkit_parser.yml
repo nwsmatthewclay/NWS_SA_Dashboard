@@ -1,6 +1,10 @@
 name: Test GFS BUFKIT Parser
 
 on:
+  push:
+    paths:
+      - 'tools/gfs_bufkit_parser_test.py'
+      - '.github/workflows/test_gfs_bufkit_parser.yml'
   workflow_dispatch:
     inputs:
       site:
