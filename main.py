@@ -2527,16 +2527,25 @@ for model in MODELS:
 
         lines = response.text.splitlines()
 
+        # BUFKIT files do not always place the initialization TIME record
+        # within the first 50 lines (notably the GFS MOS feed). Search the
+        # complete file, then fall back to a date-stamped STIM record.
         rap_run = None
-        for line in lines[:50]:
+        for line in lines:
             if "TIME =" in line:
-                try:
-                    rap_run = line.split("TIME =")[1].strip().split()[0]
-                except Exception:
-                    pass
-                break
+                match = re.search(r"\\b\\d{6}/\\d{4}\\b", line.split("TIME =", 1)[1])
+                if match:
+                    rap_run = match.group(0)
+                    break
 
-        stim_locations = [i for i, line in enumerate(lines) if line.startswith("STIM =")]
+        stim_locations = [i for i, line in enumerate(lines) if line.strip().startswith("STIM =")]
+        if rap_run is None and stim_locations:
+            stim_line = lines[stim_locations[0]]
+            match = re.search(r"\\b\\d{6}/\\d{4}\\b", stim_line.split("STIM =", 1)[1])
+            if match:
+                rap_run = match.group(0)
+        if rap_run is None:
+            print(f"  WARNING: could not identify model initialization time for {model.upper()} {site.upper()}")
         print(f"  Found {len(stim_locations)} forecast hours")
 
         winter_forecast_profiles = []
@@ -2554,28 +2563,45 @@ for model in MODELS:
             valid_time = None
             for line in block:
                 if "TIME =" in line:
-                    valid_time = line.split("TIME =")[1].strip().split()[0]
-                    break
+                    match = re.search(r"\\b\\d{6}/\\d{4}\\b", line.split("TIME =", 1)[1])
+                    if match:
+                        valid_time = match.group(0)
+                        break
+            if valid_time is None:
+                stim_match = re.search(r"\\b\\d{6}/\\d{4}\\b", block[0])
+                if stim_match:
+                    valid_time = stim_match.group(0)
 
-            start_idx = None
+            header_idx = None
             for i, line in enumerate(block):
-                if line.startswith("PRES TMPC"):
-                    start_idx = i + 2
+                if line.strip().startswith("PRES TMPC"):
+                    header_idx = i
                     break
 
-            if start_idx is None:
+            if header_idx is None:
                 continue
 
-            data = []
-            for i in range(start_idx, len(block) - 1, 2):
+            # BUFKIT profiles may wrap the 10 standard fields over 2 lines
+            # or place them on different line boundaries. Collect numeric
+            # values after the header and regroup into complete 10-field levels.
+            numeric_values = []
+            started_values = False
+            for raw_line in block[header_idx + 1:]:
+                parts = raw_line.split()
+                if not parts:
+                    continue
                 try:
-                    line1 = block[i].split()
-                    line2 = block[i + 1].split()
-                    if len(line1) != 8 or len(line2) != 2:
+                    values = [float(value) for value in parts]
+                except ValueError:
+                    if started_values:
                         break
-                    data.append([float(x) for x in line1 + line2])
-                except Exception:
-                    break
+                    continue
+                numeric_values.extend(values)
+                started_values = True
+
+            data = []
+            for offset in range(0, len(numeric_values) - 9, 10):
+                data.append(numeric_values[offset:offset + 10])
 
             if not data:
                 continue
