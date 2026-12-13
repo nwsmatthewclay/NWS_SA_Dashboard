@@ -67,6 +67,7 @@ MAX_FORECAST_HOURS = 60  # default cap per model; GFS otherwise runs out to long
 # Per-model overrides of MAX_FORECAST_HOURS. Any model not listed here falls
 # back to the default above.
 MODEL_MAX_FORECAST_HOURS = {
+    "gfs": 141,
     "rrfs": 84,
 }
 REPO_OUTPUT_DIR = Path("outputs")
@@ -2578,13 +2579,15 @@ for model in MODELS:
         winter_forecast_profiles = []
 
         model_max_hours = MODEL_MAX_FORECAST_HOURS.get(model, MAX_FORECAST_HOURS)
-        n_hours = len(stim_locations) - 1
+        # GFS-MOS has a valid final forecast block extending to EOF; the
+        # other BUFKIT feeds retain the existing sentinel-block convention.
+        n_hours = len(stim_locations) if model == "gfs" else len(stim_locations) - 1
         if n_hours > model_max_hours:
             n_hours = model_max_hours
 
         for hour in range(n_hours):
             start = stim_locations[hour]
-            end   = stim_locations[hour + 1]
+            end = stim_locations[hour + 1] if hour + 1 < len(stim_locations) else len(lines)
             block = lines[start:end]
 
             valid_time = None
