@@ -2625,7 +2625,7 @@ for model in MODELS:
                 if not profile_ok:
                     print(
                         f"  GFS FORMAT DIAGNOSTIC {site.upper()} FH{hour}: "
-                        f"{profile_reason}; header={block[header_idx].strip()!r}"
+                        f"{profile_reason}; header={next((line.strip() for line in block if line.strip().startswith('PRES')), 'unavailable')!r}"
                     )
                     if hour == 0:
                         sample = block[header_idx + 1:header_idx + 13]
