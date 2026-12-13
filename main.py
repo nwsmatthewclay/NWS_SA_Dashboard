@@ -2533,7 +2533,7 @@ for model in MODELS:
         rap_run = None
         for line in lines:
             if "TIME =" in line:
-                match = re.search(r"\\b\\d{6}/\\d{4}\\b", line.split("TIME =", 1)[1])
+                match = re.search(r"\b\d{6}/\d{4}\b", line.split("TIME =", 1)[1])
                 if match:
                     rap_run = match.group(0)
                     break
@@ -2541,7 +2541,7 @@ for model in MODELS:
         stim_locations = [i for i, line in enumerate(lines) if line.strip().startswith("STIM =")]
         if rap_run is None and stim_locations:
             stim_line = lines[stim_locations[0]]
-            match = re.search(r"\\b\\d{6}/\\d{4}\\b", stim_line.split("STIM =", 1)[1])
+            match = re.search(r"\b\d{6}/\d{4}\b", stim_line.split("STIM =", 1)[1])
             if match:
                 rap_run = match.group(0)
         if rap_run is None:
@@ -2563,12 +2563,12 @@ for model in MODELS:
             valid_time = None
             for line in block:
                 if "TIME =" in line:
-                    match = re.search(r"\\b\\d{6}/\\d{4}\\b", line.split("TIME =", 1)[1])
+                    match = re.search(r"\b\d{6}/\d{4}\b", line.split("TIME =", 1)[1])
                     if match:
                         valid_time = match.group(0)
                         break
             if valid_time is None:
-                stim_match = re.search(r"\\b\\d{6}/\\d{4}\\b", block[0])
+                stim_match = re.search(r"\b\d{6}/\d{4}\b", block[0])
                 if stim_match:
                     valid_time = stim_match.group(0)
 
