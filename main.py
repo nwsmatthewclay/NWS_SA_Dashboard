@@ -2608,40 +2608,41 @@ for model in MODELS:
             if header_idx is None:
                 continue
 
-            # BUFKIT profiles may wrap the 10 standard fields over 2 lines
-            # or place them on different line boundaries. Collect numeric
-            # values after the header and regroup into complete 10-field levels.
-            numeric_values = []
-            started_values = False
-            for raw_line in block[header_idx + 1:]:
-                parts = raw_line.split()
-                if not parts:
-                    continue
-                try:
-                    values = [float(value) for value in parts]
-                except ValueError:
-                    if started_values:
-                        break
-                    continue
-                numeric_values.extend(values)
-                started_values = True
-
-            data = []
-            for offset in range(0, len(numeric_values) - 9, 10):
-                data.append(numeric_values[offset:offset + 10])
-
-            if not data:
-                continue
-
-            sounding = pd.DataFrame(
-                data,
-                columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "CFRL", "HGHT"],
-            )
-
-            # GFS-MOS BUFKIT has a distinct record layout. Until its column
-            # boundaries are confirmed, never let a malformed decode enter
-            # operational diagnostics or the winter sounding archive.
             if model == "gfs":
+                # The IEM GFS-MOS feed uses a distinct layout: eight
+                # meteorological values on one line, followed by height (m)
+                # on its own line. "HGHT" may also appear as a second header.
+                # Do not flatten these records into the 10-column layout used
+                # by RAP/HRRR/RRFS; doing so shifts every level's values.
+                data = []
+                pending_fields = None
+                for raw_line in block[header_idx + 1:]:
+                    parts = raw_line.split()
+                    if not parts:
+                        continue
+                    try:
+                        values = [float(value) for value in parts]
+                    except ValueError:
+                        continue
+
+                    if len(values) == 8:
+                        pending_fields = values
+                    elif len(values) == 1 and pending_fields is not None:
+                        data.append(pending_fields + [values[0]])
+                        pending_fields = None
+
+                if not data:
+                    print(f"  GFS FORMAT DIAGNOSTIC {site.upper()} FH{hour}: no 8-field/height record pairs")
+                    continue
+
+                sounding = pd.DataFrame(
+                    data,
+                    columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "HGHT"],
+                )
+                # GFS-MOS does not provide the cloud-fraction field in this
+                # record layout. Keep the common schema; archive it as null.
+                sounding["CFRL"] = np.nan
+
                 profile_ok, profile_reason = validate_winter_profile(sounding)
                 if not profile_ok:
                     print(
@@ -2653,6 +2654,34 @@ for model in MODELS:
                         for sample_line in sample:
                             print(f"    GFS RAW: {sample_line!r}")
                     continue
+            else:
+                # RAP/HRRR/RRFS use the standard 10-field profile layout.
+                numeric_values = []
+                started_values = False
+                for raw_line in block[header_idx + 1:]:
+                    parts = raw_line.split()
+                    if not parts:
+                        continue
+                    try:
+                        values = [float(value) for value in parts]
+                    except ValueError:
+                        if started_values:
+                            break
+                        continue
+                    numeric_values.extend(values)
+                    started_values = True
+
+                data = []
+                for offset in range(0, len(numeric_values) - 9, 10):
+                    data.append(numeric_values[offset:offset + 10])
+
+                if not data:
+                    continue
+
+                sounding = pd.DataFrame(
+                    data,
+                    columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "CFRL", "HGHT"],
+                )
 
             # Preserve the complete vertical profile for the four-run winter archive.
             winter_forecast_profiles.append({
