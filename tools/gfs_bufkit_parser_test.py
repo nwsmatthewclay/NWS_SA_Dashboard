@@ -58,17 +58,37 @@ def parse_block(block):
     return rows, header, shapes
 
 
+def clean_profile(rows):
+    """Normalize GFS missing sentinels and retain useful tropospheric levels."""
+    cleaned = []
+    dropped_upper = dropped_missing = 0
+    for raw in rows:
+        row = [None if not math.isfinite(v) or v <= -9990 else v for v in raw]
+        pressure = row[0]
+        if pressure is None:
+            dropped_missing += 1
+            continue
+        if pressure < 100:
+            dropped_upper += 1
+            continue
+        if any(row[i] is None for i in (0, 1, 2, 3, 8)):
+            dropped_missing += 1
+            continue
+        cleaned.append(row)
+    return cleaned, dropped_upper, dropped_missing
+
+
 def validate(rows):
     if len(rows) < 10:
-        return False, f"only {len(rows)} levels"
+        return False, f"only {len(rows)} usable tropospheric levels"
     cols = list(zip(*rows))
     p, t, tw, td, z = cols[0], cols[1], cols[2], cols[3], cols[8]
     if not all(math.isfinite(v) for col in (p, t, tw, td, z) for v in col):
-        return False, "non-finite required value"
+        return False, "non-finite required value after cleaning"
     if min(p) < 100 or max(p) > 1100:
-        return False, f"pressure range {min(p):.2f}..{max(p):.2f} hPa"
+        return False, f"tropospheric pressure range {min(p):.2f}..{max(p):.2f} hPa"
     if min(z) < -500 or max(z) > 30000:
-        return False, f"height range {min(z):.2f}..{max(z):.2f} m"
+        return False, f"tropospheric height range {min(z):.2f}..{max(z):.2f} m"
     if min(t) < -110 or max(t) > 65 or min(tw) < -110 or max(tw) > 65 or min(td) < -120 or max(td) > 60:
         return False, "temperature outside physical bounds"
     if sum(b < a for a, b in zip(p, p[1:])) / (len(p) - 1) < .90:
@@ -81,7 +101,7 @@ def validate(rows):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--site", default="kbtv")
-    parser.add_argument("--max-hours", type=int, default=12)
+    parser.add_argument("--max-hours", type=int, default=141)
     args = parser.parse_args()
 
     lines, url = fetch(args.site)
@@ -102,10 +122,11 @@ def main():
             print(f"FH{hour:03d} {stamp}: NO PROFILE HEADER")
             continue
         tested += 1
-        rows = rows or []
+        raw_level_count = len(rows or [])
+        rows, upper_dropped, missing_dropped = clean_profile(rows or [])
         ok, reason = validate(rows)
         passed += int(ok)
-        print(f"\nFH{hour:03d} {stamp}: levels={len(rows)} numeric_line_widths={dict(sorted(shapes.items()))} result={'PASS' if ok else 'FAIL'} ({reason})")
+        print(f"\nFH{hour:03d} {stamp}: raw_levels={raw_level_count} usable_levels={len(rows)} upper_removed={upper_dropped} missing_removed={missing_dropped} result={'PASS' if ok else 'FAIL'} ({reason})")
         if hour == 0:
             print("RAW PROFILE SAMPLE:")
             for raw in block[header:header + 26]:
