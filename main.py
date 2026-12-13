@@ -2639,15 +2639,24 @@ for model in MODELS:
                     data,
                     columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "HGHT"],
                 )
-                # GFS-MOS does not provide the cloud-fraction field in this
-                # record layout. Keep the common schema; archive it as null.
+                # GFS-MOS does not provide cloud fraction. Normalize its
+                # -9999 missing-value sentinels, remove upper-atmosphere
+                # levels, and retain only levels usable by the common
+                # thermodynamic + wind diagnostics.
                 sounding["CFRL"] = np.nan
+                sounding = sounding.replace([np.inf, -np.inf], np.nan)
+                sounding = sounding.mask(sounding <= -9990)
+                sounding = sounding[sounding["PRES"] >= 100].copy()
+                sounding = sounding.dropna(
+                    subset=["PRES", "TMPC", "TMWC", "DWPC", "HGHT", "DRCT", "SKNT"]
+                ).reset_index(drop=True)
 
                 profile_ok, profile_reason = validate_winter_profile(sounding)
                 if not profile_ok:
                     print(
                         f"  GFS FORMAT DIAGNOSTIC {site.upper()} FH{hour}: "
-                        f"{profile_reason}; header={block[header_idx].strip()!r}"
+                        f"{profile_reason}; usable_levels={len(sounding)}; "
+                        f"header={block[header_idx].strip()!r}"
                     )
                     if hour == 0:
                         sample = block[header_idx + 1:header_idx + 13]
