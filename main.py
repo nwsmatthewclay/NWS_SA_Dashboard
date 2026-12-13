@@ -2511,7 +2511,12 @@ for model in MODELS:
     for site in sites:
         print(f"Processing {model.upper()} {site.upper()}")
 
-        url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
+        # GFS uses the legacy IEM BUFKIT GFS-Mos path and filename convention.
+        # RAP/HRRR/RRFS continue using the metfs1 model/model_site layout.
+        if model == "gfs":
+            url = f"https://meteor.geol.iastate.edu/data/bufkit/gfsm/gfs3_{site}.buf"
+        else:
+            url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
 
         try:
             response = requests.get(url, timeout=30)
