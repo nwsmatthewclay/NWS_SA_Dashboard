@@ -1,6 +1,11 @@
 name: NWS Situational Awareness Dashboard
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "main.py"
+      - ".github/workflows/update_severe_dashboard.yml"
   workflow_dispatch:
   schedule:
     # Offset schedule to re-register the schedule trigger and avoid :00/:30 load peaks.
