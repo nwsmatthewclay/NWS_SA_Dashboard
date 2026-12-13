@@ -2628,7 +2628,7 @@ for model in MODELS:
                         f"{profile_reason}; header={next((line.strip() for line in block if line.strip().startswith('PRES')), 'unavailable')!r}"
                     )
                     if hour == 0:
-                        sample = block[header_idx + 1:header_idx + 13]
+                        sample = block[:16]
                         for sample_line in sample:
                             print(f"    GFS RAW: {sample_line!r}")
                     continue
