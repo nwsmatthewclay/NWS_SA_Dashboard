@@ -1,4 +1,5 @@
 import re
+from bufkit_profile import parse_bufkit_profile_block
 import shutil
 import io
 import requests
@@ -2599,44 +2600,22 @@ for model in MODELS:
                 if stim_match:
                     valid_time = stim_match.group(0)
 
-            header_idx = None
-            for i, line in enumerate(block):
-                if line.strip().startswith("PRES TMPC"):
-                    header_idx = i
-                    break
-
-            if header_idx is None:
+            sounding, parse_reason = parse_bufkit_profile_block(block)
+            if sounding is None:
+                if model == "gfs":
+                    print(
+                        f"  GFS FORMAT DIAGNOSTIC {site.upper()} FH{hour}: "
+                        f"{parse_reason}"
+                    )
+                    if hour == 0:
+                        for sample_line in block[:16]:
+                            print(f"    GFS RAW: {sample_line!r}")
+                else:
+                    print(
+                        f"  WARNING: {model.upper()} {site.upper()} FH{hour} "
+                        f"profile parse failed: {parse_reason}"
+                    )
                 continue
-
-            # BUFKIT profiles may wrap the 10 standard fields over 2 lines
-            # or place them on different line boundaries. Collect numeric
-            # values after the header and regroup into complete 10-field levels.
-            numeric_values = []
-            started_values = False
-            for raw_line in block[header_idx + 1:]:
-                parts = raw_line.split()
-                if not parts:
-                    continue
-                try:
-                    values = [float(value) for value in parts]
-                except ValueError:
-                    if started_values:
-                        break
-                    continue
-                numeric_values.extend(values)
-                started_values = True
-
-            data = []
-            for offset in range(0, len(numeric_values) - 9, 10):
-                data.append(numeric_values[offset:offset + 10])
-
-            if not data:
-                continue
-
-            sounding = pd.DataFrame(
-                data,
-                columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "CFRL", "HGHT"],
-            )
 
             # GFS-MOS BUFKIT has a distinct record layout. Until its column
             # boundaries are confirmed, never let a malformed decode enter
