@@ -58,11 +58,11 @@ drive_service = build("drive", "v3", credentials=creds)
 # MODELS + FORECAST-HOUR CAP
 # ============================================================
 # IEM/mtarchive BUFKIT layout: .../data/bufkit/{model}/{model}_{site}.buf
-# Confirmed available model folders: rap, hrrr, nam, nam4km, namm, gfs, gfsm
+# IEM BUFKIT model folders; operational set below excludes retired NAM.
 # ============================================================
 
-MODELS = ["rap", "hrrr", "nam", "gfs", "rrfs"]
-MAX_FORECAST_HOURS = 60  # default cap per model; NAM/GFS otherwise run out to 84-384h
+MODELS = ["rap", "hrrr", "gfs", "rrfs"]
+MAX_FORECAST_HOURS = 60  # default cap per model; GFS otherwise runs out to longer forecast ranges
 
 # Per-model overrides of MAX_FORECAST_HOURS. Any model not listed here falls
 # back to the default above.
