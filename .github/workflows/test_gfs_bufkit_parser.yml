@@ -42,4 +42,4 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run isolated GFS BUFKIT diagnostic
-        run: python tools/gfs_bufkit_parser_test.py --site "${{ inputs.site }}" --max-hours "${{ inputs.max_hours }}"
+        run: python tools/gfs_bufkit_parser_test.py --site "${{ inputs.site || 'kbtv' }}" --max-hours "${{ inputs.max_hours || '12' }}"
