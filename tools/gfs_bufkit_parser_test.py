@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated diagnostic for the Iowa State GFS-MOS BUFKIT feed.
+"""Isolated diagnostic for the Iowa State GFS-MOS BUFKIT feed (v2).
 
 This intentionally does not import main.py, write dashboard outputs, or touch
 Google Sheets. It reports raw numeric record shapes and tests the proposed
