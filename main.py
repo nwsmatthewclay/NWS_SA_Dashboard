@@ -253,6 +253,14 @@ def archive_winter_sounding_run(model, site, run, forecast_profiles):
     archive["site"] = site.upper()
     archive["source"] = "Iowa Environmental Mesonet BUFKIT"
     archive["runs"] = [run_entry] + archive["runs"]
+
+    def _run_sort_key(item):
+        try:
+            return datetime.strptime(str(item.get("run")), "%y%m%d/%H%M")
+        except (TypeError, ValueError):
+            return datetime.min.replace(tzinfo=None)
+
+    archive["runs"].sort(key=_run_sort_key, reverse=True)
     archive["runs"] = archive["runs"][:WINTER_SOUNDING_RUNS_TO_KEEP]
 
     temp_path = out_path.with_suffix(".json.tmp")
