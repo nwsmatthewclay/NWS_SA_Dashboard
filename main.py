@@ -158,6 +158,129 @@ def export_wind_profile_json(sounding, model, site, run, valid_time):
         json.dump(payload, f, indent=2)
     print(f"  Saved full RAP profile: {out_path} ({len(levels)} levels)")
 
+
+# ============================================================
+# FOUR-RUN MODEL SOUNDING ARCHIVE (WINTER / D-PROG D-TIME)
+# ============================================================
+WINTER_SOUNDING_DIR = REPO_OUTPUT_DIR / "winter_soundings"
+WINTER_SOUNDING_RUNS_TO_KEEP = 4
+WINTER_SOUNDING_FIELDS = [
+    "PRES", "HGHT", "TMPC", "TMWC", "DWPC",
+    "DRCT", "SKNT", "OMEG", "CFRL",
+]
+
+
+def archive_winter_sounding_run(model, site, run, forecast_profiles):
+    """
+    Retain the latest four distinct BUFKIT model cycles for each model/site.
+    Each archived cycle contains every parsed forecast hour and every valid
+    vertical level, including wet-bulb temperature for precip-type analysis.
+    Existing cycles are not rewritten on every 30-minute dashboard refresh.
+    """
+    if not run or not forecast_profiles:
+        print(f"  WINTER ARCHIVE: no run/profile data for {model.upper()} {site.upper()}")
+        return
+
+    WINTER_SOUNDING_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = WINTER_SOUNDING_DIR / f"{model.lower()}_{site.lower()}.json"
+
+    try:
+        with out_path.open("r", encoding="utf-8") as handle:
+            archive = json.load(handle)
+        if not isinstance(archive, dict) or not isinstance(archive.get("runs"), list):
+            archive = {"schema_version": 1, "model": model.upper(),
+                       "site": site.upper(), "runs": []}
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        archive = {"schema_version": 1, "model": model.upper(),
+                   "site": site.upper(), "runs": []}
+
+    # One immutable entry per model initialization. The same run is encountered
+    # repeatedly during the dashboard's half-hourly refresh cycle.
+    if any(str(item.get("run")) == str(run) for item in archive["runs"]):
+        print(f"  WINTER ARCHIVE: {model.upper()} {site.upper()} run {run} already stored")
+        return
+
+    archived_hours = []
+    for profile in forecast_profiles:
+        sounding = profile["sounding"]
+        levels = []
+        for _, row in sounding.iterrows():
+            level = {}
+            for field in WINTER_SOUNDING_FIELDS:
+                try:
+                    value = float(row[field])
+                    level[field_map[field]] = round(value, 2) if np.isfinite(value) and value > -900 else None
+                except (KeyError, TypeError, ValueError):
+                    level[field_map[field]] = None
+
+            # Keep only levels with a usable pressure coordinate.
+            if level["pressure_hPa"] is not None:
+                temp_c = level["temperature_C"]
+                dew_c = level["dewpoint_C"]
+                if temp_c is not None and dew_c is not None:
+                    try:
+                        level["relative_humidity_pct"] = round(
+                            float(mpcalc.relative_humidity_from_dewpoint(
+                                temp_c * units.degC, dew_c * units.degC
+                            ).magnitude) * 100, 1
+                        )
+                    except Exception:
+                        level["relative_humidity_pct"] = None
+                else:
+                    level["relative_humidity_pct"] = None
+                levels.append(level)
+
+        if levels:
+            archived_hours.append({
+                "forecast_hour": int(profile["forecast_hour"]),
+                "valid_time": profile.get("valid_time"),
+                "levels": levels,
+            })
+
+    if not archived_hours:
+        print(f"  WINTER ARCHIVE: no valid vertical levels for {model.upper()} {site.upper()} {run}")
+        return
+
+    # Sort cycles newest-first; BUFKIT TIME values use YYMMDD/HHMM.
+    run_entry = {
+        "run": str(run),
+        "forecast_hour_count": len(archived_hours),
+        "forecast_hours": archived_hours,
+        "archived_at": datetime.now(timezone.utc).isoformat(),
+    }
+    archive["schema_version"] = 1
+    archive["model"] = model.upper()
+    archive["site"] = site.upper()
+    archive["source"] = "Iowa Environmental Mesonet BUFKIT"
+    archive["runs"] = [run_entry] + archive["runs"]
+    archive["runs"] = archive["runs"][:WINTER_SOUNDING_RUNS_TO_KEEP]
+
+    temp_path = out_path.with_suffix(".json.tmp")
+    with temp_path.open("w", encoding="utf-8") as handle:
+        json.dump(archive, handle, separators=(",", ":"), allow_nan=False)
+    temp_path.replace(out_path)
+    level_count = sum(len(item["levels"]) for item in archived_hours)
+    print(
+        f"  WINTER ARCHIVE: saved {model.upper()} {site.upper()} run {run} "
+        f"({len(archived_hours)} forecast hours, {level_count} vertical levels; "
+        f"retaining {len(archive['runs'])} runs)"
+    )
+
+
+# Explicit field-name mapping keeps the JSON schema readable and stable.
+field_map = {
+    "PRES": "pressure_hPa",
+    "HGHT": "height_m",
+    "TMPC": "temperature_C",
+    "TMWC": "wetbulb_C",
+    "DWPC": "dewpoint_C",
+    "DRCT": "wind_direction_deg",
+    "SKNT": "wind_speed_kt",
+    "OMEG": "omega_Pa_s",
+    "CFRL": "cloud_fraction",
+}
+
+
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 
@@ -2403,6 +2526,8 @@ for model in MODELS:
         stim_locations = [i for i, line in enumerate(lines) if line.startswith("STIM =")]
         print(f"  Found {len(stim_locations)} forecast hours")
 
+        winter_forecast_profiles = []
+
         model_max_hours = MODEL_MAX_FORECAST_HOURS.get(model, MAX_FORECAST_HOURS)
         n_hours = len(stim_locations) - 1
         if n_hours > model_max_hours:
@@ -2447,6 +2572,13 @@ for model in MODELS:
                 columns=["PRES", "TMPC", "TMWC", "DWPC", "THTE", "DRCT", "SKNT", "OMEG", "CFRL", "HGHT"],
             )
 
+            # Preserve the complete vertical profile for the four-run winter archive.
+            winter_forecast_profiles.append({
+                "forecast_hour": hour,
+                "valid_time": valid_time,
+                "sounding": sounding.copy(),
+            })
+
             if model == "rap" and site == "kbtv" and hour == 0:
                 try:
                     export_wind_profile_json(sounding, model, site, rap_run, valid_time)
@@ -2487,6 +2619,12 @@ for model in MODELS:
 
             except Exception as e:
                 print(f"  {model.upper()} {site.upper()} Hour {hour} failed: {e}")
+
+        # Archive once per model/site after all forecast hours have been parsed.
+        try:
+            archive_winter_sounding_run(model, site, rap_run, winter_forecast_profiles)
+        except Exception as e:
+            print(f"  WARNING: winter sounding archive failed for {model.upper()} {site.upper()}: {e}")
 
 # ============================================================
 # BUILD DATAFRAMES
