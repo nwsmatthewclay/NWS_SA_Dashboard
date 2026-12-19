@@ -222,12 +222,9 @@ def archive_winter_sounding_run(model, site, run, forecast_profiles):
         archive = {"schema_version": 1, "model": model.upper(),
                    "site": site.upper(), "runs": []}
 
-    # One immutable entry per model initialization. The same run is encountered
-    # repeatedly during the dashboard's half-hourly refresh cycle.
-    if any(str(item.get("run")) == str(run) for item in archive["runs"]):
-        print(f"  WINTER ARCHIVE: {model.upper()} {site.upper()} run {run} already stored")
-        return
-
+    # The same model cycle can gain forecast hours as BUFKIT is refreshed.
+    # Rebuild this run from the latest complete response and merge by lead hour;
+    # never freeze an early, partial snapshot.
     archived_hours = []
     for profile in forecast_profiles:
         sounding = profile["sounding"]
@@ -280,6 +277,32 @@ def archive_winter_sounding_run(model, site, run, forecast_profiles):
     archive["model"] = model.upper()
     archive["site"] = site.upper()
     archive["source"] = "Iowa Environmental Mesonet BUFKIT"
+    prior_run = next(
+        (item for item in archive["runs"] if str(item.get("run")) == str(run)),
+        None,
+    )
+    if prior_run:
+        merged = {
+            int(item["forecast_hour"]): item
+            for item in prior_run.get("forecast_hours", [])
+            if item.get("forecast_hour") is not None
+        }
+        # New data for a lead hour replaces the old copy; retained hours are
+        # preserved if a later BUFKIT response temporarily omits one.
+        merged.update({
+            int(item["forecast_hour"]): item
+            for item in archived_hours
+            if item.get("forecast_hour") is not None
+        })
+        run_entry["forecast_hours"] = [merged[key] for key in sorted(merged)]
+        run_entry["forecast_hour_count"] = len(run_entry["forecast_hours"])
+        print(
+            f"  WINTER ARCHIVE: refreshed existing {model.upper()} {site.upper()} "
+            f"run {run} ({run_entry['forecast_hour_count']} forecast hours)"
+        )
+        archive["runs"] = [
+            item for item in archive["runs"] if str(item.get("run")) != str(run)
+        ]
     archive["runs"] = [run_entry] + archive["runs"]
 
     def _run_sort_key(item):
@@ -2180,6 +2203,20 @@ def run_glwu_plot():
         else:
             print("  Already have this cycle locally, skipping download.")
 
+        # Publish the browser-ready lake wind field before the optional,
+        # comparatively expensive GIF render. A plotting failure must not
+        # prevent the forecast-hour dashboard from receiving the new GRIB cycle.
+        try:
+            wind_json = GLWU_OUTPUT_DIR / "champlain_wind_forecast.json"
+            glwu_export_champlain_wind_forecast(grib_dest, wind_json, max_hour=24, stride=4)
+            glwu_publish_to_github(
+                wind_json,
+                "outputs/champlain_wind_forecast.json",
+                mimetype="application/json",
+            )
+        except Exception as e:
+            print(f"  WARNING: Champlain wind-field export/publish failed: {e}")
+
         timestamped_gif = GLWU_OUTPUT_DIR / f"glwu_{date_str}_t{hour_str}z.gif"
         latest_gif = GLWU_OUTPUT_DIR / "latest.gif"
         glwu_build_animation(grib_dest, timestamped_gif)
@@ -2193,18 +2230,6 @@ def run_glwu_plot():
         # them directly. Keep the timestamped animation local for diagnostics;
         # only the latest products are committed, avoiding repository growth.
         glwu_publish_to_github(latest_gif, "outputs/glwu_latest.gif", mimetype="image/gif")
-
-        # Browser-ready 24-hour spatial wind forecast for Champlain.html.
-        try:
-            wind_json = GLWU_OUTPUT_DIR / "champlain_wind_forecast.json"
-            glwu_export_champlain_wind_forecast(grib_dest, wind_json, max_hour=24, stride=4)
-            glwu_publish_to_github(
-                wind_json,
-                "outputs/champlain_wind_forecast.json",
-                mimetype="application/json",
-            )
-        except Exception as e:
-            print(f"  WARNING: Champlain wind-field export failed: {e}")
 
         # 8-station vertical forecast chart — reuses the same already-downloaded
         # grib_dest, no extra fetch. Wrapped in its own try/except so a failure
