@@ -518,6 +518,6 @@ forecastSlider.addEventListener('keydown',e=>{
   if(next!==current){forecastSlider.value=String(next);forecastSlider.dispatchEvent(new Event('input',{bubbles:true}));}
  }
 });
-const pageLoading=$("pageLoading");refresh().then(()=>loadWindForecast()).finally(()=>{pageLoading.hidden=true});setInterval(()=>{pageLoading.hidden=false;$("loadingLabel").textContent="Refreshing observations…";refresh().then(()=>{if(!windForecastFrames.length){$("loadingLabel").textContent="Loading forecast…";return loadWindForecast()}}).finally(()=>{pageLoading.hidden=true})},5*60*1000);
+const pageLoading=$("pageLoading");refresh().then(()=>loadWindForecast()).finally(()=>{pageLoading.hidden=true});setInterval(()=>{pageLoading.hidden=false;$("loadingLabel").textContent="Refreshing observations and model guidance…";refresh().then(()=>loadWindForecast()).finally(()=>{pageLoading.hidden=true})},5*60*1000);
 </script>
 </body></html>
