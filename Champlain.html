@@ -334,7 +334,13 @@ async function loadWindForecast(){
   const invalidFrames=windForecastFrames.filter(x=>!Array.isArray(x.points)||x.points.length<100).length;
   const ageHours=j.generated_at?(Date.now()-new Date(j.generated_at).getTime())/3600000:Infinity;
   const validGeneratedAt=!!j.generated_at&&!Number.isNaN(new Date(j.generated_at).getTime());
-  const qualityParts=[];if(missingHours.length)qualityParts.push('missing lead hours '+missingHours.join(','));if(invalidFrames)qualityParts.push(invalidFrames+' low-point frames');if(!validGeneratedAt||ageHours>8||ageHours< -1)qualityParts.push('stale/invalid timestamp');
+  // Do not use stale wind vectors in lake-effect diagnostics. Recreation
+  // publishes the current operational GLWU animation from the same lake grid.
+  if(!validGeneratedAt||ageHours>8||ageHours< -1){
+   showLatestGlwuAnimation('Vector export is '+(validGeneratedAt?Math.round(ageHours)+' hours old':'missing a valid timestamp')+'. Showing the latest GLWU product from Recreation.');
+   return;
+  }
+  const qualityParts=[];if(missingHours.length)qualityParts.push('missing lead hours '+missingHours.join(','));if(invalidFrames)qualityParts.push(invalidFrames+' low-point frames');
   const slider=$('windForecastHour');
   const availableMax=Math.max(...windForecastFrames.map(x=>Number(x.forecast_hour)||0));
   // Restrict the slider to forecast hours actually present in the published file.
@@ -352,9 +358,24 @@ async function loadWindForecast(){
   // Keep diagnostics from looking as though every feed is still loading.
   updateLakeEffectCorridor(null,0,0,0,0);
   $('screenStatus').textContent='Wind input unavailable';
-  $('screenDetail').textContent='RAP profile and surface observations are evaluated separately; gridded wind forecast is missing.';
-  $('screenStatus').style.color='var(--gold)';
+  showLatestGlwuAnimation('Vector forecast unavailable: '+e.message+'. Showing the latest GLWU product from Recreation.');
  }
+}
+function showLatestGlwuAnimation(reason){
+ const slider=$('windForecastHour');
+ slider.disabled=true;
+ $('windForecastLabel').textContent='Latest GLWU animation';
+ $('windForecastValid').textContent=reason;
+ if(map){try{map.remove();}catch(_){}map=null;windForecastLayer=null;}
+ $('champlainMap').innerHTML='<div style="height:100%;width:100%;display:flex;align-items:center;justify-content:center;background:#071522;overflow:hidden"><img src="'+BASE+'outputs/glwu_latest.gif?cb='+Date.now()+'" alt="Latest NOAA/NCEP GLWU Lake Champlain wave height and wind barbs" style="width:100%;height:100%;object-fit:contain"></div>';
+ $('regionalWindRows').innerHTML='<tr><td colspan="5" class="sub">Spatial vector diagnostics are paused because the browser-ready GLWU wind export is stale or unavailable.</td></tr>';
+ $('modelAgreementRows').innerHTML='<tr><td class="sub">Waiting for a fresh GLWU vector export.</td></tr>';
+ $('regionalWindStatus').textContent='Vector export stale';
+ $('modelAgreementStatus').textContent='Unavailable';
+ updateLakeEffectCorridor(null,0,0,0,0);
+ $('screenStatus').textContent='GLWU vector export stale';
+ $('screenDetail').textContent='The current GLWU animation is displayed, but lake-effect screening is withheld until fresh gridded wind vectors are available.';
+ markHealth('GLWU lake wind forecast','Displaying latest Recreation dashboard GLWU animation; vector export needs refresh',null,false);
 }
 function initMap(){if(!window.L)return;map=L.map('champlainMap').setView([44.25,-73.32],11);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors · Lake geometry: VCGI',subdomains:['a','b','c'],maxZoom:19}).addTo(map);const style={color:'#61d9ef',weight:2,fillColor:'#2c92b8',fillOpacity:.48};const fallback=()=>{const lake=L.polygon(shore,style).addTo(map).bindTooltip('Lake Champlain · approximate fallback shoreline');map.fitBounds(lake.getBounds().pad(.01),{maxZoom:11});map.setView([44.25,-73.32],11);};fetch('https://maps.vcgi.vermont.gov/arcgis/rest/services/VCGI_services/VCGI_BASEMAP_SP_v2/MapServer/26/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326&f=geojson',{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('VCGI HTTP '+r.status);return r.json()}).then(g=>{if(!g.features||!g.features.length)throw Error('No shoreline features');const lake=L.geoJSON(g,{style}).addTo(map).bindTooltip('Lake Champlain · VCGI 1:5,000 lake polygon');map.fitBounds(lake.getBounds().pad(.01),{maxZoom:11});map.setView([44.25,-73.32],11);$('healthBadge').title='VCGI shoreline loaded';}).catch(e=>{console.warn('VCGI shoreline unavailable; using approximate outline',e);fallback();});L.circleMarker([44.47,-73.15],{radius:5,color:'#fff',fillColor:'#ffd166',fillOpacity:1}).addTo(map).bindTooltip('KBTV · RAP reference');L.circleMarker([44.02,-73.43],{radius:5,color:'#fff',fillColor:'#63dfb0',fillOpacity:1}).addTo(map).bindTooltip('Valcour buoy area');}
 function calculateDirectionalFetchKm(directionFrom){
