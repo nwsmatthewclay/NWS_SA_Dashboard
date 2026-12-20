@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 </div>
 <div class="layout">
  <section>
-  <div class="panel"><h2>Vertical thermodynamic profile</h2><svg id="profile" viewBox="0 0 760 390" role="img" aria-label="Temperature and relative humidity over ice by height"></svg><div class="legend"><span><i class="dot" style="background:#67d5f4"></i>Temperature °C</span><span><i class="dot" style="background:#f4c978"></i>RH over ice %</span><span>Shaded band: dendritic growth zone</span></div></div>
+  <div class="panel"><h2>Vertical thermodynamic profile</h2><svg id="profile" viewBox="0 0 760 420" role="img" aria-label="Vertical profile with temperature on the lower horizontal axis and relative humidity over ice on the upper horizontal axis"></svg><div class="legend"><span><i class="dot" style="background:#67d5f4"></i>Temperature (°C), lower x-axis</span><span><i class="dot" style="background:#f4c978"></i>RH over ice (%), upper x-axis</span><span>Shaded band: −12°C to −18°C DGZ</span></div></div>
   <div class="panel"><h2>Forecast-hour timeline</h2><div id="hours"></div></div>
  </section>
  <aside>
@@ -101,27 +101,43 @@ function renderHour(){
  $('slrSub').textContent=h.snow_ratio_guidance.category;
  $('dgz').textContent=h.dgz.depth_m+' m';$('riming').textContent=h.riming_proxy.flag?'Possible':'Not flagged';
  $('habitSub').textContent=h.growth_zone_level_count+' saturated growth-zone levels';
- $('interpretation').innerHTML='<b>'+h.dominant_habit+'</b> is the most frequently represented habit regime among saturated growth-zone sounding levels. The DGZ is '+h.dgz.depth_m+' m deep, with '+Math.round(h.dgz.ice_saturated_fraction*100)+'% of sampled DGZ levels at or above 85% diagnosed RH over ice. Ascent is present at '+Math.round(h.dgz.ascent_fraction*100)+'% of sampled DGZ levels. SLR guidance is '+h.snow_ratio_guidance.range+' ('+h.snow_ratio_guidance.category+'). Treat this as a model-environment signal, not a surface observation.';
- $('details').innerHTML='<span>DGZ ice-saturated fraction</span><b>'+fmt(h.dgz.ice_saturated_fraction*100)+'%</b><span>DGZ ascent fraction</span><b>'+fmt(h.dgz.ascent_fraction*100)+'%</b><span>Mean ascending omega</span><b>'+fmt(h.dgz.mean_ascending_omega_Pa_s,3)+' Pa/s</b><span>Growth-zone levels</span><b>'+h.growth_zone_level_count+'</b><span>Forecast valid time</span><b>'+(h.valid_time||'—')+'</b><span>Model cycle</span><b>'+block.run+'</b>';
+ $('interpretation').innerHTML='<b>'+h.dominant_habit+'</b> is the most frequently represented habit regime among saturated growth-zone sounding levels. The DGZ is '+h.dgz.depth_m+' m deep, with '+Math.round(h.dgz.ice_saturated_fraction*100)+'% of sampled DGZ levels had diagnosed RH over ice at or above 85% (a near-saturation screening threshold, not the definition of saturation). Ascent is present at '+Math.round(h.dgz.ascent_fraction*100)+'% of sampled DGZ levels. SLR guidance is '+h.snow_ratio_guidance.range+' ('+h.snow_ratio_guidance.category+'). Treat this as a model-environment signal, not a surface observation.';
+ $('details').innerHTML='<span>DGZ levels with RH ice ≥85%</span><b>'+fmt(h.dgz.ice_saturated_fraction*100)+'%</b><span>DGZ ascent fraction</span><b>'+fmt(h.dgz.ascent_fraction*100)+'%</b><span>Mean ascending omega</span><b>'+fmt(h.dgz.mean_ascending_omega_Pa_s,3)+' Pa/s</b><span>Growth-zone levels</span><b>'+h.growth_zone_level_count+'</b><span>Forecast valid time</span><b>'+(h.valid_time||'—')+'</b><span>Model cycle</span><b>'+block.run+'</b>';
  drawProfile(h.levels);
  renderTable(hours,idx);
 }
 function drawProfile(levels){
- const svg=$('profile'),W=760,H=390,L=58,R=48,T=18,B=36,iw=W-L-R,ih=H-T-B;
+ const svg=$('profile'),W=760,H=420,L=64,R=64,T=48,B=58,iw=W-L-R,ih=H-T-B;
  const z=levels.map(x=>x.height_m),zmin=Math.min(...z),zmax=Math.max(...z);
- const maxT=10,minT=-50;
+ const minT=-50,maxT=10,minRH=0,maxRH=150;
  const xT=v=>L+(v-minT)/(maxT-minT)*iw;
- const xRH=v=>L+iw-(Math.max(0,Math.min(150,v))/150)*iw;
+ const xRH=v=>L+(Math.max(minRH,Math.min(maxRH,v))-minRH)/(maxRH-minRH)*iw;
  const y=v=>T+ih-(v-zmin)/(zmax-zmin||1)*ih;
  let out='';
- for(let t=-50;t<=10;t+=10){const x=xT(t);out+='<line x1="'+x+'" y1="'+T+'" x2="'+x+'" y2="'+(T+ih)+'" stroke="#263c55"/><text x="'+x+'" y="'+(H-12)+'" fill="#91a8c1" font-size="11" text-anchor="middle">'+t+'</text>'}
+ for(let t=minT;t<=maxT;t+=10){
+  const x=xT(t);
+  out+='<line x1="'+x+'" y1="'+T+'" x2="'+x+'" y2="'+(T+ih)+'" stroke="#263c55"/>';
+  out+='<text x="'+x+'" y="'+(H-31)+'" fill="#91a8c1" font-size="11" text-anchor="middle">'+t+'</text>';
+ }
+ for(let rh=0;rh<=150;rh+=25){
+  const x=xRH(rh);
+  out+='<line x1="'+x+'" y1="'+(T-5)+'" x2="'+x+'" y2="'+T+'" stroke="#f4c978" opacity=".75"/>';
+  out+='<text x="'+x+'" y="'+(T-13)+'" fill="#f4c978" font-size="11" text-anchor="middle">'+rh+'</text>';
+ }
  const zlo=levels.filter(x=>x.temperature_C>=-18&&x.temperature_C<=-12).map(x=>x.height_m);
- if(zlo.length){const y1=y(Math.max(...zlo)),y2=y(Math.min(...zlo));out+='<rect x="'+L+'" y="'+y1+'" width="'+iw+'" height="'+Math.max(2,y2-y1)+'" fill="#8b74d8" opacity=".16"/>'}
+ if(zlo.length){
+  const y1=y(Math.max(...zlo)),y2=y(Math.min(...zlo));
+  out+='<rect x="'+L+'" y="'+y1+'" width="'+iw+'" height="'+Math.max(2,y2-y1)+'" fill="#8b74d8" opacity=".16"/>';
+ }
  const pathT=levels.map((x,i)=>(i?'L':'M')+xT(x.temperature_C)+','+y(x.height_m)).join(' ');
- const pathRH=levels.filter(x=>x.rh_ice_pct!=null).map((x,i)=>(i?'L':'M')+xRH(x.rh_ice_pct)+','+y(x.height_m)).join(' ');
- out+='<path d="'+pathT+'" fill="none" stroke="#67d5f4" stroke-width="3"/><path d="'+pathRH+'" fill="none" stroke="#f4c978" stroke-width="2.5"/>';
- out+='<text x="'+L+'" y="12" fill="#91a8c1" font-size="10">Temperature (°C)</text><text x="'+(W-R)+'" y="12" fill="#91a8c1" font-size="10" text-anchor="end">RH ice (%)</text>';
- out+='<text x="12" y="'+(T+ih/2)+'" fill="#91a8c1" font-size="10" transform="rotate(-90 12 '+(T+ih/2)+')" text-anchor="middle">Height (m)</text>';
+ const rhLevels=levels.filter(x=>x.rh_ice_pct!=null);
+ const pathRH=rhLevels.map((x,i)=>(i?'L':'M')+xRH(x.rh_ice_pct)+','+y(x.height_m)).join(' ');
+ out+='<path d="'+pathT+'" fill="none" stroke="#67d5f4" stroke-width="3"/>';
+ out+='<path d="'+pathRH+'" fill="none" stroke="#f4c978" stroke-width="2.5"/>';
+ out+='<text x="'+L+'" y="17" fill="#f4c978" font-size="11" font-weight="700">RH over ice (%)</text>';
+ out+='<text x="'+(W-R)+'" y="17" fill="#91a8c1" font-size="10" text-anchor="end">0–150%</text>';
+ out+='<text x="'+(L+iw/2)+'" y="'+(H-7)+'" fill="#67d5f4" font-size="11" font-weight="700" text-anchor="middle">Temperature (°C)</text>';
+ out+='<text x="15" y="'+(T+ih/2)+'" fill="#91a8c1" font-size="10" transform="rotate(-90 15 '+(T+ih/2)+')" text-anchor="middle">Height (m)</text>';
  svg.innerHTML=out;
 }
 function renderTable(hours,active){
