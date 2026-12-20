@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 </div>
 <div class="layout">
  <section>
-  <div class="panel"><h2>Vertical thermodynamic profile</h2><svg id="profile" viewBox="0 0 760 420" role="img" aria-label="Vertical profile with temperature on the lower horizontal axis and relative humidity over ice on the upper horizontal axis"></svg><div class="legend"><span><i class="dot" style="background:#67d5f4"></i>Temperature (°C), lower x-axis</span><span><i class="dot" style="background:#f4c978"></i>RH over ice (%), upper x-axis</span><span>Shaded band: −12°C to −18°C DGZ</span></div></div>
+  <div class="panel"><h2>Vertical thermodynamic profile</h2><svg id="profile" viewBox="0 0 760 420" role="img" aria-label="Vertical sounding profile with temperature and dewpoint on the lower horizontal axis, relative humidity over ice on the upper horizontal axis, and pressure on the vertical axis"></svg><div class="legend"><span><i class="dot" style="background:#ef6262"></i>Temperature (°C), lower x-axis</span><span><i class="dot" style="background:#62d68b"></i>Dewpoint (°C), lower x-axis</span><span><i class="dot" style="background:#f4c978"></i>RH over ice (%), upper x-axis</span><span>Shaded band: −12°C to −18°C DGZ</span></div></div>
   <div class="panel"><h2>Forecast-hour timeline</h2><div id="hours"></div></div>
  </section>
  <aside>
@@ -108,11 +108,13 @@ function renderHour(){
 }
 function drawProfile(levels){
  const svg=$('profile'),W=760,H=420,L=64,R=64,T=48,B=58,iw=W-L-R,ih=H-T-B;
- const z=levels.map(x=>x.height_m),zmin=Math.min(...z),zmax=Math.max(...z);
+ const p=levels.map(x=>x.pressure_hPa).filter(v=>v!=null);
+ const pmin=Math.floor(Math.min(...p)/50)*50,pmax=Math.ceil(Math.max(...p)/50)*50;
  const minT=-50,maxT=10,minRH=0,maxRH=150;
  const xT=v=>L+(v-minT)/(maxT-minT)*iw;
  const xRH=v=>L+(Math.max(minRH,Math.min(maxRH,v))-minRH)/(maxRH-minRH)*iw;
- const y=v=>T+ih-(v-zmin)/(zmax-zmin||1)*ih;
+ // Pressure decreases upward, as on a conventional Skew-T / sounding plot.
+ const y=v=>T+(pmax-v)/(pmax-pmin||1)*ih;
  let out='';
  for(let t=minT;t<=maxT;t+=10){
   const x=xT(t);
@@ -124,20 +126,29 @@ function drawProfile(levels){
   out+='<line x1="'+x+'" y1="'+(T-5)+'" x2="'+x+'" y2="'+T+'" stroke="#f4c978" opacity=".75"/>';
   out+='<text x="'+x+'" y="'+(T-13)+'" fill="#f4c978" font-size="11" text-anchor="middle">'+rh+'</text>';
  }
- const zlo=levels.filter(x=>x.temperature_C>=-18&&x.temperature_C<=-12).map(x=>x.height_m);
- if(zlo.length){
-  const y1=y(Math.max(...zlo)),y2=y(Math.min(...zlo));
+ const pstep= Math.max(50,Math.ceil((pmax-pmin)/6/50)*50);
+ for(let pr=Math.ceil(pmin/pstep)*pstep;pr<=pmax;pr+=pstep){
+  const yy=y(pr);
+  out+='<line x1="'+L+'" y1="'+yy+'" x2="'+(L+iw)+'" y2="'+yy+'" stroke="#263c55"/>';
+  out+='<text x="'+(L-10)+'" y="'+(yy+4)+'" fill="#91a8c1" font-size="11" text-anchor="end">'+pr+'</text>';
+ }
+ const dgzLevels=levels.filter(x=>x.temperature_C>=-18&&x.temperature_C<=-12&&x.pressure_hPa!=null).map(x=>x.pressure_hPa);
+ if(dgzLevels.length){
+  const y1=y(Math.max(...dgzLevels)),y2=y(Math.min(...dgzLevels));
   out+='<rect x="'+L+'" y="'+y1+'" width="'+iw+'" height="'+Math.max(2,y2-y1)+'" fill="#8b74d8" opacity=".16"/>';
  }
- const pathT=levels.map((x,i)=>(i?'L':'M')+xT(x.temperature_C)+','+y(x.height_m)).join(' ');
- const rhLevels=levels.filter(x=>x.rh_ice_pct!=null);
- const pathRH=rhLevels.map((x,i)=>(i?'L':'M')+xRH(x.rh_ice_pct)+','+y(x.height_m)).join(' ');
- out+='<path d="'+pathT+'" fill="none" stroke="#67d5f4" stroke-width="3"/>';
+ const pathT=levels.filter(x=>x.temperature_C!=null&&x.pressure_hPa!=null).map((x,i)=>(i?'L':'M')+xT(x.temperature_C)+','+y(x.pressure_hPa)).join(' ');
+ const tdLevels=levels.filter(x=>x.dewpoint_C!=null&&x.pressure_hPa!=null);
+ const pathTd=tdLevels.map((x,i)=>(i?'L':'M')+xT(x.dewpoint_C)+','+y(x.pressure_hPa)).join(' ');
+ const rhLevels=levels.filter(x=>x.rh_ice_pct!=null&&x.pressure_hPa!=null);
+ const pathRH=rhLevels.map((x,i)=>(i?'L':'M')+xRH(x.rh_ice_pct)+','+y(x.pressure_hPa)).join(' ');
+ out+='<path d="'+pathT+'" fill="none" stroke="#ef6262" stroke-width="3"/>';
+ out+='<path d="'+pathTd+'" fill="none" stroke="#62d68b" stroke-width="2.8"/>';
  out+='<path d="'+pathRH+'" fill="none" stroke="#f4c978" stroke-width="2.5"/>';
  out+='<text x="'+L+'" y="17" fill="#f4c978" font-size="11" font-weight="700">RH over ice (%)</text>';
  out+='<text x="'+(W-R)+'" y="17" fill="#91a8c1" font-size="10" text-anchor="end">0–150%</text>';
- out+='<text x="'+(L+iw/2)+'" y="'+(H-7)+'" fill="#67d5f4" font-size="11" font-weight="700" text-anchor="middle">Temperature (°C)</text>';
- out+='<text x="15" y="'+(T+ih/2)+'" fill="#91a8c1" font-size="10" transform="rotate(-90 15 '+(T+ih/2)+')" text-anchor="middle">Height (m)</text>';
+ out+='<text x="'+(L+iw/2)+'" y="'+(H-7)+'" fill="#e8f2ff" font-size="11" font-weight="700" text-anchor="middle">Temperature / Dewpoint (°C)</text>';
+ out+='<text x="15" y="'+(T+ih/2)+'" fill="#91a8c1" font-size="10" transform="rotate(-90 15 '+(T+ih/2)+')" text-anchor="middle">Pressure (mb)</text>';
  svg.innerHTML=out;
 }
 function renderTable(hours,active){
