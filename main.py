@@ -1884,7 +1884,7 @@ def glwu_export_champlain_wind_forecast(grib_path: Path, out_path: Path, max_hou
             json.dump(payload, handle, separators=(",", ":"))
         temp_path.replace(out_path)
 
-        canonical_path = OUTPUT_DIR / "champlain_wind_forecast.json"
+        canonical_path = REPO_OUTPUT_DIR / "champlain_wind_forecast.json"
         canonical_path.parent.mkdir(parents=True, exist_ok=True)
         canonical_tmp = canonical_path.with_suffix(canonical_path.suffix + ".tmp")
         with open(canonical_tmp, "w", encoding="utf-8") as handle:
