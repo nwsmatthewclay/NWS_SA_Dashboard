@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowflake Lab | NWS Burlington</title>
+<style>
+:root{color-scheme:dark;--bg:#07101d;--panel:#101d30;--panel2:#14243a;--line:#29415e;--text:#e8f2ff;--muted:#91a8c1;--cyan:#67d5f4;--ice:#a9dfff;--gold:#f4c978;--green:#83d6b0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -10%,#173b58 0,transparent 45%),var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
+header{padding:25px clamp(18px,4vw,56px);border-bottom:1px solid var(--line);background:linear-gradient(110deg,rgba(8,23,40,.98),rgba(10,30,49,.8))}
+.kicker{color:var(--cyan);font-size:10px;font-weight:800;letter-spacing:.24em;text-transform:uppercase}
+h1{margin:5px 0;font-size:clamp(25px,3vw,38px);letter-spacing:.04em}header p{margin:5px 0 0;color:var(--muted);max-width:850px}
+main{max-width:1500px;margin:auto;padding:22px clamp(14px,3vw,42px) 50px}
+.toolbar,.card,.panel{background:linear-gradient(145deg,rgba(20,36,58,.96),rgba(12,25,42,.96));border:1px solid var(--line);border-radius:14px}
+.toolbar{display:flex;align-items:end;gap:14px;flex-wrap:wrap;padding:15px;margin-bottom:16px}
+.control{display:grid;gap:5px;min-width:145px}.control label,.eyebrow{font-size:10px;color:var(--muted);font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+select,input{font:inherit;color:var(--text);background:#091626;border:1px solid #35516e;border-radius:8px;padding:9px 11px}
+input[type=range]{padding:0;accent-color:var(--cyan);min-width:200px}
+#status{margin-left:auto;color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.card{padding:15px;min-height:105px}.value{font-size:clamp(19px,2.1vw,27px);font-weight:800;margin-top:7px;line-height:1.2}.sub{color:var(--muted);font-size:11px;margin-top:5px}
+.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,.9fr);gap:14px}
+.panel{padding:17px;margin-bottom:14px}.panel h2{font-size:15px;margin:0 0 12px;letter-spacing:.02em}
+#profile{width:100%;height:390px;display:block;background:#091626;border-radius:9px}
+.legend{display:flex;gap:15px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:9px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+#interpretation{font-size:13px;color:#d9e9f8;line-height:1.65}
+.metric-list{display:grid;grid-template-columns:1fr auto;gap:9px;font-size:12px}.metric-list span:nth-child(odd){color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:9px 7px;border-bottom:1px solid rgba(64,91,119,.35)}th{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em}
+#hours{max-height:350px;overflow:auto}.active{background:rgba(103,213,244,.09)}
+.notice{border-left:3px solid var(--gold);padding:10px 12px;background:rgba(244,201,120,.07);color:#d9cba9;font-size:11px;line-height:1.6;border-radius:0 8px 8px 0}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{grid-template-columns:1fr}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.value{font-size:18px}#status{width:100%;margin:0}}
+</style>
+</head>
+<body>
+<header><div class="kicker">NWS Burlington · Winter Forecast Research</div><h1>❄ SNOWFLAKE LAB</h1><p>BUFKIT-based crystal-growth environment diagnostics and experimental snow-to-liquid ratio guidance.</p></header>
+<main>
+<div class="toolbar">
+ <div class="control"><label for="site">Forecast location</label><select id="site"></select></div>
+ <div class="control"><label for="model">Model</label><select id="model"></select></div>
+ <div class="control"><label for="hour">Forecast hour <b id="hourLabel">—</b></label><input id="hour" type="range" min="0" max="1" value="0"></div>
+ <div id="status">Loading BUFKIT diagnostics…</div>
+</div>
+<div class="grid">
+ <div class="card"><div class="eyebrow">Favored crystal habit</div><div class="value" id="habit">—</div><div class="sub" id="habitSub">Based on saturated growth-zone levels</div></div>
+ <div class="card"><div class="eyebrow">Experimental SLR range</div><div class="value" id="slr">—</div><div class="sub" id="slrSub">Heuristic guidance, not calibrated</div></div>
+ <div class="card"><div class="eyebrow">Dendritic growth zone</div><div class="value" id="dgz">—</div><div class="sub">−12°C to −18°C layer depth</div></div>
+ <div class="card"><div class="eyebrow">Riming proxy</div><div class="value" id="riming">—</div><div class="sub">Cloud fraction proxy; no liquid water measurement</div></div>
+</div>
+<div class="layout">
+ <section>
+  <div class="panel"><h2>Vertical thermodynamic profile</h2><svg id="profile" viewBox="0 0 760 390" role="img" aria-label="Temperature and relative humidity over ice by height"></svg><div class="legend"><span><i class="dot" style="background:#67d5f4"></i>Temperature °C</span><span><i class="dot" style="background:#f4c978"></i>RH over ice %</span><span>Shaded band: dendritic growth zone</span></div></div>
+  <div class="panel"><h2>Forecast-hour timeline</h2><div id="hours"></div></div>
+ </section>
+ <aside>
+  <div class="panel"><h2>Crystal-growth interpretation</h2><div id="interpretation">Waiting for sounding data…</div></div>
+  <div class="panel"><h2>Diagnostic details</h2><div class="metric-list" id="details"></div></div>
+  <div class="panel"><h2>Method and limitations</h2><div class="notice">This is an experimental environmental diagnostic, not a direct prediction of individual snow crystals. Crystal habits depend on temperature and supersaturation history. BUFKIT does not directly provide ice supersaturation or supercooled liquid water content. Riming is only flagged using cloud fraction as a proxy. Snow-ratio ranges are preliminary heuristics and have not been locally calibrated against BTV observations.</div></div>
+ </aside>
+</div>
+</main>
+<script>
+const DATA_URL='outputs/snowflake_lab.json';
+let data=null,siteData=null,currentModel=null;
+const $=id=>document.getElementById(id);
+const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
+async function init(){
+ try{
+  const response=await fetch(DATA_URL+'?v='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  data=await response.json();
+  const sites=Object.keys(data.sites||{}).sort();
+  $('site').innerHTML=sites.map(s=>'<option>'+s+'</option>').join('');
+  $('site').addEventListener('change',loadSite);
+  $('model').addEventListener('change',()=>{currentModel=$('model').value;loadHours()});
+  $('hour').addEventListener('input',renderHour);
+  $('status').textContent='Updated '+new Date(data.generated_at).toLocaleString();
+  loadSite();
+ }catch(e){$('status').textContent='Data unavailable: '+e.message;$('interpretation').textContent='The forecast JSON has not been published yet, or could not be loaded.'}
+}
+function loadSite(){
+ const site=$('site').value;siteData=data.sites[site]||{};
+ const models=Object.keys(siteData).sort();
+ $('model').innerHTML=models.map(m=>'<option>'+m+'</option>').join('');
+ currentModel=models.includes('RAP')?'RAP':models[0];
+ $('model').value=currentModel||'';
+ loadHours();
+}
+function loadHours(){
+ const block=siteData[currentModel];const hours=block?.forecast_hours||[];
+ $('hour').max=Math.max(0,hours.length-1);$('hour').value=0;
+ renderHour();
+}
+function renderHour(){
+ const block=siteData[currentModel];const hours=block?.forecast_hours||[];
+ if(!hours.length){$('interpretation').textContent='No valid forecast profiles for this selection.';return}
+ const idx=Math.max(0,Math.min(hours.length-1,Number($('hour').value)));
+ const h=hours[idx];$('hourLabel').textContent='+'+h.forecast_hour+'h';
+ $('habit').textContent=h.dominant_habit;$('slr').textContent=h.snow_ratio_guidance.range;
+ $('slrSub').textContent=h.snow_ratio_guidance.category;
+ $('dgz').textContent=h.dgz.depth_m+' m';$('riming').textContent=h.riming_proxy.flag?'Possible':'Not flagged';
+ $('habitSub').textContent=h.growth_zone_level_count+' saturated growth-zone levels';
+ $('interpretation').innerHTML='<b>'+h.dominant_habit+'</b> is the most frequently represented habit regime among saturated growth-zone sounding levels. The DGZ is '+h.dgz.depth_m+' m deep, with '+Math.round(h.dgz.ice_saturated_fraction*100)+'% of sampled DGZ levels at or above 85% diagnosed RH over ice. Ascent is present at '+Math.round(h.dgz.ascent_fraction*100)+'% of sampled DGZ levels. SLR guidance is '+h.snow_ratio_guidance.range+' ('+h.snow_ratio_guidance.category+'). Treat this as a model-environment signal, not a surface observation.';
+ $('details').innerHTML='<span>DGZ ice-saturated fraction</span><b>'+fmt(h.dgz.ice_saturated_fraction*100)+'%</b><span>DGZ ascent fraction</span><b>'+fmt(h.dgz.ascent_fraction*100)+'%</b><span>Mean ascending omega</span><b>'+fmt(h.dgz.mean_ascending_omega_Pa_s,3)+' Pa/s</b><span>Growth-zone levels</span><b>'+h.growth_zone_level_count+'</b><span>Forecast valid time</span><b>'+(h.valid_time||'—')+'</b><span>Model cycle</span><b>'+block.run+'</b>';
+ drawProfile(h.levels);
+ renderTable(hours,idx);
+}
+function drawProfile(levels){
+ const svg=$('profile'),W=760,H=390,L=58,R=48,T=18,B=36,iw=W-L-R,ih=H-T-B;
+ const z=levels.map(x=>x.height_m),zmin=Math.min(...z),zmax=Math.max(...z);
+ const maxT=10,minT=-50;
+ const xT=v=>L+(v-minT)/(maxT-minT)*iw;
+ const xRH=v=>L+iw-(Math.max(0,Math.min(150,v))/150)*iw;
+ const y=v=>T+ih-(v-zmin)/(zmax-zmin||1)*ih;
+ let out='';
+ for(let t=-50;t<=10;t+=10){const x=xT(t);out+='<line x1="'+x+'" y1="'+T+'" x2="'+x+'" y2="'+(T+ih)+'" stroke="#263c55"/><text x="'+x+'" y="'+(H-12)+'" fill="#91a8c1" font-size="11" text-anchor="middle">'+t+'</text>'}
+ const zlo=levels.filter(x=>x.temperature_C>=-18&&x.temperature_C<=-12).map(x=>x.height_m);
+ if(zlo.length){const y1=y(Math.max(...zlo)),y2=y(Math.min(...zlo));out+='<rect x="'+L+'" y="'+y1+'" width="'+iw+'" height="'+Math.max(2,y2-y1)+'" fill="#8b74d8" opacity=".16"/>'}
+ const pathT=levels.map((x,i)=>(i?'L':'M')+xT(x.temperature_C)+','+y(x.height_m)).join(' ');
+ const pathRH=levels.filter(x=>x.rh_ice_pct!=null).map((x,i)=>(i?'L':'M')+xRH(x.rh_ice_pct)+','+y(x.height_m)).join(' ');
+ out+='<path d="'+pathT+'" fill="none" stroke="#67d5f4" stroke-width="3"/><path d="'+pathRH+'" fill="none" stroke="#f4c978" stroke-width="2.5"/>';
+ out+='<text x="'+L+'" y="12" fill="#91a8c1" font-size="10">Temperature (°C)</text><text x="'+(W-R)+'" y="12" fill="#91a8c1" font-size="10" text-anchor="end">RH ice (%)</text>';
+ out+='<text x="12" y="'+(T+ih/2)+'" fill="#91a8c1" font-size="10" transform="rotate(-90 12 '+(T+ih/2)+')" text-anchor="middle">Height (m)</text>';
+ svg.innerHTML=out;
+}
+function renderTable(hours,active){
+ $('hours').innerHTML='<table><thead><tr><th>Hour</th><th>Favored habit</th><th>SLR</th><th>DGZ</th></tr></thead><tbody>'+hours.map((h,i)=>'<tr class="'+(i===active?'active':'')+'" data-i="'+i+'"><td>+'+h.forecast_hour+'</td><td>'+h.dominant_habit+'</td><td>'+h.snow_ratio_guidance.range+'</td><td>'+h.dgz.depth_m+' m</td></tr>').join('')+'</tbody></table>';
+ $('hours').querySelectorAll('tr[data-i]').forEach(tr=>tr.addEventListener('click',()=>{$('hour').value=tr.dataset.i;renderHour()}));
+}
+init();
+</script>
+</body></html>
