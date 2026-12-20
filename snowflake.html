@@ -35,21 +35,28 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 /* Snowfall atmosphere: decorative only, never blocks dashboard controls. */
 body{background:radial-gradient(ellipse at 70% -10%,#1c4968 0,transparent 48%),linear-gradient(180deg,#08182a 0%,#07101d 72%,#0b1d30 100%)}
 header,.toolbar,.card,.panel,main{position:relative;z-index:1}
-.snowfall{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;opacity:.58}
-.snow-layer{position:absolute;inset:-100% 0 0;background-repeat:repeat;background-size:320px 320px;animation:snowfall linear infinite}
-.snow-layer::before{content:"❄";position:absolute;left:0;top:0;width:100%;height:100%;font-size:13px;color:rgba(218,240,255,.72);text-shadow:40px 80px rgba(218,240,255,.55),115px 25px rgba(218,240,255,.45),190px 135px rgba(218,240,255,.65),260px 55px rgba(218,240,255,.5),310px 220px rgba(218,240,255,.55),75px 270px rgba(218,240,255,.4);white-space:pre;letter-spacing:105px;line-height:150px}
-.snow-layer.layer-two{opacity:.52;transform:scale(1.35);animation-duration:34s}
-.snow-layer.layer-three{opacity:.3;transform:scale(1.8);animation-duration:48s}
-.snow-layer.layer-one{animation-duration:23s}
-@keyframes snowfall{from{transform:translate3d(0,-12%,0)}to{transform:translate3d(28px,12%,0)}}
-@media(prefers-reduced-motion:reduce){.snow-layer{animation:none;transform:none}}
+.snowfall{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.snowfall .flake{position:absolute;top:-12vh;left:var(--x);color:rgba(224,244,255,var(--opacity,.72));font-size:var(--size,16px);text-shadow:0 0 8px rgba(190,228,255,.35);animation:flake-fall var(--duration,18s) linear var(--delay,0s) infinite;will-change:transform}
+@keyframes flake-fall{0%{transform:translate3d(0,-8vh,0) rotate(0deg)}50%{transform:translate3d(32px,52vh,0) rotate(180deg)}100%{transform:translate3d(-18px,115vh,0) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.snowfall .flake{animation:none;top:var(--rest,30vh)}}
 </style>
 </head>
 <body>
 <div class="snowfall" aria-hidden="true">
- <div class="snow-layer layer-one"></div>
- <div class="snow-layer layer-two"></div>
- <div class="snow-layer layer-three"></div>
+ <span class="flake" style="--x:4%;--size:14px;--duration:17s;--delay:-8s;--opacity:.65">❄</span>
+ <span class="flake" style="--x:11%;--size:20px;--duration:23s;--delay:-15s">❅</span>
+ <span class="flake" style="--x:19%;--size:12px;--duration:19s;--delay:-4s;--opacity:.5">❄</span>
+ <span class="flake" style="--x:27%;--size:17px;--duration:25s;--delay:-20s">❅</span>
+ <span class="flake" style="--x:34%;--size:13px;--duration:16s;--delay:-11s;--opacity:.55">❄</span>
+ <span class="flake" style="--x:42%;--size:21px;--duration:22s;--delay:-6s">❅</span>
+ <span class="flake" style="--x:49%;--size:11px;--duration:18s;--delay:-14s;--opacity:.5">❄</span>
+ <span class="flake" style="--x:57%;--size:18px;--duration:24s;--delay:-19s">❅</span>
+ <span class="flake" style="--x:64%;--size:14px;--duration:20s;--delay:-3s;--opacity:.6">❄</span>
+ <span class="flake" style="--x:71%;--size:22px;--duration:26s;--delay:-16s">❅</span>
+ <span class="flake" style="--x:78%;--size:12px;--duration:17s;--delay:-9s;--opacity:.55">❄</span>
+ <span class="flake" style="--x:85%;--size:18px;--duration:23s;--delay:-21s">❅</span>
+ <span class="flake" style="--x:92%;--size:13px;--duration:19s;--delay:-5s;--opacity:.6">❄</span>
+ <span class="flake" style="--x:97%;--size:16px;--duration:25s;--delay:-13s">❅</span>
 </div>
 <header><div class="kicker">NWS Burlington · Winter Forecast Research</div><h1>❄ SNOWFLAKE LAB</h1><p>BUFKIT-based crystal-growth environment diagnostics and experimental snow-to-liquid ratio guidance.</p></header>
 <main>
