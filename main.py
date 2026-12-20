@@ -17,6 +17,7 @@ from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from metpy.units import units
 import metpy.calc as mpcalc
+from snowflake_lab import build_snowflake_lab_json
 from metpy.calc import (
     precipitable_water,
     mixed_layer_cape_cin,
@@ -2707,6 +2708,17 @@ for model in MODELS:
             archive_winter_sounding_run(model, site, rap_run, winter_forecast_profiles)
         except Exception as e:
             print(f"  WARNING: winter sounding archive failed for {model.upper()} {site.upper()}: {e}")
+
+# ============================================================
+# SNOWFLAKE LAB — BUFKIT crystal-growth / SLR diagnostics
+# ============================================================
+try:
+    build_snowflake_lab_json(
+        WINTER_SOUNDING_DIR,
+        REPO_OUTPUT_DIR / "snowflake_lab.json",
+    )
+except Exception as e:
+    print(f"  WARNING: Snowflake Lab diagnostics/export failed: {e}", flush=True)
 
 # ============================================================
 # BUILD DATAFRAMES
