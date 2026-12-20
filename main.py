@@ -1778,110 +1778,46 @@ def recenter_map_horizontally(img, title_height_px=100):
 
 
 def glwu_export_champlain_wind_forecast(grib_path: Path, out_path: Path, max_hour: int = 24, stride: int = 4):
-    """Export a compact, browser-ready GLWU lake wind field through +24 h.
+    """Export the browser-ready Lake Champlain GLWU surface-wind vectors.
 
-    GLWU GRIB encodings vary by product cycle, so identify wind components or
-    a speed/direction pair by both GRIB shortName and descriptive name. Do not
-    require typeOfLevel == 'surface': some GRIB tables label near-surface fields
-    differently. Preserve masks and accept endStep/stepRange when forecastTime
-    is absent. This is a wind-forcing layer, not a snowfall forecast.
+    Use the exact GRIB selectors already proven by glwu_build_animation:
+    shortName='u'/'v' and forecastTime=<lead hour>. This avoids relying on
+    inconsistent stepRange/endStep metadata in the GLWU GRIB messages.
     """
     grbs = pygrib.open(str(grib_path))
     try:
-        wind_msgs = {}
-        inventory = []
-        for msg in grbs:
-            try:
-                short = str(getattr(msg, "shortName", "")).lower().strip()
-                name = str(getattr(msg, "name", "")).lower().strip()
-                level_type = str(getattr(msg, "typeOfLevel", "")).lower()
-                inventory.append(f"{short}:{name}:{level_type}")
-                # GRIB products can encode an instantaneous forecast lead in
-                # forecastTime, or an interval endpoint in endStep/stepRange.
-                # Prefer a positive forecastTime, but don't let a default 0 hide
-                # a valid positive endStep.
-                step = None
-                forecast_time = getattr(msg, "forecastTime", None)
-                end_step = getattr(msg, "endStep", None)
-                try:
-                    ft = int(float(forecast_time)) if forecast_time is not None else None
-                except (TypeError, ValueError):
-                    ft = None
-                try:
-                    es = int(float(end_step)) if end_step is not None else None
-                except (TypeError, ValueError):
-                    es = None
-                if ft is not None and ft > 0:
-                    step = ft
-                elif es is not None and es > 0:
-                    step = es
-                elif ft is not None:
-                    step = ft
-                elif es is not None:
-                    step = es
-                else:
-                    step_range = str(getattr(msg, "stepRange", ""))
-                    try:
-                        step = int(float(step_range.split("-")[-1]))
-                    except (TypeError, ValueError):
-                        continue
-                if not 0 <= step <= max_hour:
-                    continue
+        u_messages = grbs.select(shortName="u")
+        v_messages = grbs.select(shortName="v")
+        if not u_messages or not v_messages:
+            raise RuntimeError(
+                f"GLWU GRIB is missing wind components: u={len(u_messages)}, v={len(v_messages)}"
+            )
 
-                kind = None
-                if short in ("u", "10u", "ugrd") or "u-component of wind" in name or name == "u wind":
-                    kind = "u"
-                elif short in ("v", "10v", "vgrd") or "v-component of wind" in name or name == "v wind":
-                    kind = "v"
-                elif short in ("wdir", "wind_direction", "windDirection".lower()) or "wind direction" in name:
-                    kind = "direction"
-                elif short in ("wind", "si", "10si", "ws", "wspd") or "wind speed" in name or name == "wind":
-                    kind = "speed"
-                if not kind:
-                    continue
-
-                # Prefer 10-m/near-surface fields when duplicate levels exist.
-                priority = 2 if "heightaboveground" in level_type or "surface" in level_type else 1
-                bucket = wind_msgs.setdefault(step, {})
-                prior = bucket.get(kind)
-                if prior is None or priority >= prior[0]:
-                    bucket[kind] = (priority, msg)
-            except Exception:
-                continue
+        u_by_hour = {int(msg.forecastTime): msg for msg in u_messages}
+        v_by_hour = {int(msg.forecastTime): msg for msg in v_messages}
+        available = sorted(set(u_by_hour) & set(v_by_hour))
+        selected_hours = [hour for hour in available if 0 <= hour <= max_hour]
+        if not selected_hours:
+            raise RuntimeError(
+                f"No matching GLWU U/V forecast hours in 0–{max_hour}; "
+                f"U hours={sorted(u_by_hour)}, V hours={sorted(v_by_hour)}"
+            )
 
         frames = []
-        for hour in range(max_hour + 1):
-            fields = wind_msgs.get(hour, {})
-            u_entry, v_entry = fields.get("u"), fields.get("v")
-            speed_entry, direction_entry = fields.get("speed"), fields.get("direction")
-            source_msg = None
-
-            if u_entry and v_entry:
-                umsg, vmsg = u_entry[1], v_entry[1]
-                uu_raw, lats, lons = umsg.data()
-                vv_raw, _, _ = vmsg.data()
-                uu = np.ma.asarray(uu_raw, dtype=float)
-                vv = np.ma.asarray(vv_raw, dtype=float)
-                speed = np.ma.sqrt(uu * uu + vv * vv)
-                # Meteorological direction FROM which the wind blows.
-                direction = (270.0 - np.degrees(np.ma.arctan2(vv, uu))) % 360.0
-                source_msg = umsg
-            elif speed_entry and direction_entry:
-                smsg, dmsg = speed_entry[1], direction_entry[1]
-                speed_raw, lats, lons = smsg.data()
-                direction_raw, _, _ = dmsg.data()
-                speed = np.ma.asarray(speed_raw, dtype=float)
-                direction = np.ma.asarray(direction_raw, dtype=float)
-                # Wind speed GRIB fields are generally m/s; direction is degrees true.
-                uu = -speed * np.ma.sin(np.deg2rad(direction))
-                vv = -speed * np.ma.cos(np.deg2rad(direction))
-                source_msg = smsg
-            else:
-                continue
+        for hour in selected_hours:
+            umsg, vmsg = u_by_hour[hour], v_by_hour[hour]
+            uu_raw, lats, lons = umsg.data()
+            vv_raw, _, _ = vmsg.data()
+            uu = np.ma.asarray(uu_raw, dtype=float)
+            vv = np.ma.asarray(vv_raw, dtype=float)
+            speed = np.ma.sqrt(uu * uu + vv * vv)
+            # Meteorological direction FROM which the wind blows.
+            direction = (270.0 - np.degrees(np.ma.arctan2(vv, uu))) % 360.0
 
             lats = np.asarray(lats, dtype=float)
-            lons = np.asarray(lons, dtype=float)
-            lons = np.where(lons > 180, lons - 360, lons)
+            lons = np.where(np.asarray(lons, dtype=float) > 180,
+                            np.asarray(lons, dtype=float) - 360,
+                            np.asarray(lons, dtype=float))
             speed_data = np.ma.asarray(speed)
             direction_data = np.ma.asarray(direction)
             valid = (
@@ -1894,7 +1830,8 @@ def glwu_export_champlain_wind_forecast(grib_path: Path, out_path: Path, max_hou
             )
             rows, cols = np.where(valid)
             points = []
-            for rr, cc in zip(rows[::max(1, stride)], cols[::max(1, stride)]):
+            step = max(1, int(stride))
+            for rr, cc in zip(rows[::step], cols[::step]):
                 spd = float(speed_data[rr, cc])
                 direc = float(direction_data[rr, cc]) % 360.0
                 points.append({
@@ -1906,36 +1843,33 @@ def glwu_export_champlain_wind_forecast(grib_path: Path, out_path: Path, max_hou
                     "u_ms": round(float(uu[rr, cc]), 2),
                     "v_ms": round(float(vv[rr, cc]), 2),
                 })
-            valid_date = getattr(source_msg, "validDate", None)
+
+            valid_date = getattr(umsg, "validDate", None)
             frames.append({
                 "forecast_hour": hour,
                 "valid_time": valid_date.astimezone(timezone.utc).isoformat() if valid_date else None,
                 "points": points,
             })
 
-        if not frames:
-            summary = "; ".join(inventory[:35])
+        total = sum(len(frame["points"]) for frame in frames)
+        if len(frames) < 2 or total < 100:
             raise RuntimeError(
-                "No usable wind vectors found in GLWU GRIB for hours 0–"
-                f"{max_hour}. First GRIB fields: {summary or 'inventory empty'}"
+                f"GLWU wind export validation failed: frames={len(frames)}, vectors={total}"
             )
-        present_hours = [int(frame["forecast_hour"]) for frame in frames]
-        missing_hours = sorted(set(range(max_hour + 1)) - set(present_hours))
-        print(
-            f"  GLWU wind-hour coverage: present={present_hours}; "
-            f"missing={missing_hours}",
-            flush=True,
-        )
+
+        missing_hours = sorted(set(range(0, min(max_hour, max(selected_hours)) + 1)) - set(selected_hours))
         payload = {
-            "schema_version": 2,
+            "schema_version": 3,
             "source": "NOAA/NCEP GLWU Lake Champlain 500-m GRIB2",
             "grid": GLWU_GRID,
+            "cycle": getattr(u_by_hour[selected_hours[0]], "analDate", None).astimezone(timezone.utc).isoformat()
+                     if getattr(u_by_hour[selected_hours[0]], "analDate", None) else None,
             "generated_at": datetime.now(timezone.utc).isoformat(),
-            "max_forecast_hour": max_hour,
-            "forecast_hours_present": present_hours,
+            "max_forecast_hour": max(selected_hours),
+            "forecast_hours_present": selected_hours,
             "forecast_hours_missing": missing_hours,
             "frame_count": len(frames),
-            "total_vectors": sum(len(frame["points"]) for frame in frames),
+            "total_vectors": total,
             "stride": stride,
             "units": {"wind_speed": "kt", "wind_direction": "degrees"},
             "wind_direction_convention": "meteorological direction FROM",
@@ -1943,26 +1877,26 @@ def glwu_export_champlain_wind_forecast(grib_path: Path, out_path: Path, max_hou
             "note": "Surface wind field only. Cloud and snow potential require atmospheric model fields and are not predicted by this wind product.",
             "frames": frames,
         }
-        total = sum(len(frame["points"]) for frame in frames)
-        if len(frames) < 2 or total < 100:
-            raise RuntimeError(
-                f"Wind forecast validation failed: frames={len(frames)}, vectors={total}; refusing to publish."
-            )
+
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        # Atomic write: never truncate a previously valid forecast if generation fails.
         temp_path = out_path.with_suffix(out_path.suffix + ".tmp")
         with open(temp_path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, separators=(",", ":"))
         temp_path.replace(out_path)
-        # Canonical Actions-committed copy. This prevents the separate API
-        # publisher from being overwritten by a stale, tracked zero-byte file.
+
         canonical_path = OUTPUT_DIR / "champlain_wind_forecast.json"
         canonical_path.parent.mkdir(parents=True, exist_ok=True)
         canonical_tmp = canonical_path.with_suffix(canonical_path.suffix + ".tmp")
         with open(canonical_tmp, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, separators=(",", ":"))
         canonical_tmp.replace(canonical_path)
-        print(f"  Exported Champlain wind forecast: {out_path} + {canonical_path} ({len(frames)} lead times, {total} vectors)")
+
+        print(
+            f"  GLWU vector export: cycle={payload['cycle']}, "
+            f"hours={selected_hours}, missing={missing_hours}, "
+            f"vectors={total}, output={canonical_path}",
+            flush=True,
+        )
     finally:
         grbs.close()
 
