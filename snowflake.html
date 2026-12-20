@@ -69,10 +69,13 @@ function formatValidTime(h){
  const raw=String(h?.valid_time||'').trim();
  let dt=null;
  // BUFKIT valid times commonly arrive as YYMMDD/HHMM (UTC), e.g. 261220/2300.
- const bufkit=raw.match(/^(\\d{2})(\\d{2})(\\d{2})\\/(\\d{2})(\\d{2})$/);
- if(bufkit){
-  const [,yy,mm,dd,hh,mi]=bufkit;
-  dt=new Date(Date.UTC(2000+Number(yy),Number(mm)-1,Number(dd),Number(hh),Number(mi)));
+ const parts=raw.split('/');
+ if(parts.length===2 && parts[0].length===6 && parts[1].length===4 &&
+    Number.isFinite(Number(parts[0])) && Number.isFinite(Number(parts[1]))){
+  const datePart=parts[0],timePart=parts[1];
+  const yy=Number(datePart.slice(0,2)),mm=Number(datePart.slice(2,4)),dd=Number(datePart.slice(4,6));
+  const hh=Number(timePart.slice(0,2)),mi=Number(timePart.slice(2,4));
+  dt=new Date(Date.UTC(2000+yy,mm-1,dd,hh,mi));
  }else if(raw){
   const parsed=new Date(raw);
   if(!Number.isNaN(parsed.getTime()))dt=parsed;
