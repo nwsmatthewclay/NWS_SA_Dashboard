@@ -64,7 +64,17 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 const DATA_URL='outputs/snowflake_lab.json';
 let data=null,siteData=null,currentModel=null;
 const $=id=>document.getElementById(id);
-const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);\nfunction formatValidTime(h){\n const raw=h?.valid_time;\n const dt=raw?new Date(raw):null;\n if(dt&&!Number.isNaN(dt.getTime())){\n  const hh=String(dt.getUTCHours()).padStart(2,'0');\n  const day=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long'}).format(dt);\n  return hh+'Z '+day;\n }\n return h?.forecast_hour!=null?'F'+h.forecast_hour:'—';\n}
+const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
+function formatValidTime(h){
+ const raw=h?.valid_time;
+ const dt=raw?new Date(raw):null;
+ if(dt&&!Number.isNaN(dt.getTime())){
+  const hh=String(dt.getUTCHours()).padStart(2,'0');
+  const day=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long'}).format(dt);
+  return hh+'Z '+day;
+ }
+ return h?.forecast_hour!=null?'F'+h.forecast_hour:'—';
+}
 async function init(){
  try{
   const response=await fetch(DATA_URL+'?v='+Date.now(),{cache:'no-store'});
