@@ -115,7 +115,8 @@ def analyze_profile(profile):
 
     # Proxy only: cloud fraction plus a plausible supercooled-cloud temperature.
     riming_levels = [x for x in levels if -15 <= x["temperature_C"] <= -3
-                     and x["cloud_fraction"] is not None and x["cloud_fraction"] >= 0.7]
+                     and x["cloud_fraction"] is not None
+                     and (x["cloud_fraction"] / 100.0 if x["cloud_fraction"] > 1.0 else x["cloud_fraction"]) >= 0.7]
     riming_proxy = len(riming_levels) >= 2
     ratio = _ratio_guidance(dgz_depth, saturated_fraction, ascent_fraction, riming_proxy)
 
