@@ -161,8 +161,12 @@ function drawProfile(levels){
  // DGZ shading spans the pressure levels whose temperatures fall in the DGZ.
  const dgzLevels=valid.filter(x=>x.temperature_C>=-18&&x.temperature_C<=-12).map(x=>x.pressure_hPa);
  if(dgzLevels.length){
-  const y1=y(Math.max(...dgzLevels)),y2=y(Math.min(...dgzLevels));
-  out+='<rect x="'+L+'" y="'+y1+'" width="'+iw+'" height="'+Math.max(2,y2-y1)+'" fill="#8b74d8" opacity=".16"/>';
+  // Pressure increases downward, so always draw from the smaller screen-y to larger screen-y.
+  const bandTop=Math.min(y(Math.max(...dgzLevels)),y(Math.min(...dgzLevels)));
+  const bandBottom=Math.max(y(Math.max(...dgzLevels)),y(Math.min(...dgzLevels)));
+  const bandHeight=Math.max(3,bandBottom-bandTop);
+  out+='<rect x="'+L+'" y="'+bandTop+'" width="'+iw+'" height="'+bandHeight+'" fill="#9878f5" fill-opacity=".24" stroke="#b5a0ff" stroke-opacity=".75" stroke-width="1.2"/>';
+  out+='<text x="'+(L+8)+'" y="'+(bandTop+15)+'" fill="#d6caff" font-size="11" font-weight="700">DGZ −12° to −18°C</text>';
  }
  const tLevels=valid.filter(x=>x.temperature_C!=null);
  const tdLevels=valid.filter(x=>x.dewpoint_C!=null);
