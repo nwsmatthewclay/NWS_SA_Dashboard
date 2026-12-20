@@ -18,7 +18,7 @@ select,input{font:inherit;color:var(--text);background:#091626;border:1px solid 
 input[type=range]{padding:0;accent-color:var(--cyan);min-width:200px}
 #status{margin-left:auto;color:var(--muted);font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.card{padding:15px;min-height:105px}.value{font-size:clamp(19px,2.1vw,27px);font-weight:800;margin-top:7px;line-height:1.2}.sub{color:var(--muted);font-size:11px;margin-top:5px}
+.card{padding:15px;min-height:126px;display:flex;flex-direction:column}.value{font-size:clamp(17px,1.8vw,24px);font-weight:800;margin-top:7px;line-height:1.15;min-height:2.3em;max-height:2.3em;display:flex;align-items:center;overflow:hidden;overflow-wrap:anywhere}.sub{color:var(--muted);font-size:11px;margin-top:auto;padding-top:5px}
 .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,.9fr);gap:14px}
 .panel{padding:17px;margin-bottom:14px}.panel h2{font-size:15px;margin:0 0 12px;letter-spacing:.02em}
 #profile{width:100%;height:390px;display:block;background:#091626;border-radius:9px}
@@ -39,7 +39,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 <div class="toolbar">
  <div class="control"><label for="site">Forecast location</label><select id="site"></select></div>
  <div class="control"><label for="model">Model</label><select id="model"></select></div>
- <div class="control"><label for="hour">Forecast hour <b id="hourLabel">—</b></label><input id="hour" type="range" min="0" max="1" value="0"></div>
+ <div class="control"><label for="hour">Forecast valid time <b id="hourLabel">—</b></label><input id="hour" type="range" min="0" max="1" value="0"></div>
  <div id="status">Loading BUFKIT diagnostics…</div>
 </div>
 <div class="grid">
@@ -64,7 +64,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 const DATA_URL='outputs/snowflake_lab.json';
 let data=null,siteData=null,currentModel=null;
 const $=id=>document.getElementById(id);
-const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
+const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);\nfunction formatValidTime(h){\n const raw=h?.valid_time;\n const dt=raw?new Date(raw):null;\n if(dt&&!Number.isNaN(dt.getTime())){\n  const hh=String(dt.getUTCHours()).padStart(2,'0');\n  const day=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long'}).format(dt);\n  return hh+'Z '+day;\n }\n return h?.forecast_hour!=null?'F'+h.forecast_hour:'—';\n}
 async function init(){
  try{
   const response=await fetch(DATA_URL+'?v='+Date.now(),{cache:'no-store'});
@@ -96,7 +96,7 @@ function renderHour(){
  const block=siteData[currentModel];const hours=block?.forecast_hours||[];
  if(!hours.length){$('interpretation').textContent='No valid forecast profiles for this selection.';return}
  const idx=Math.max(0,Math.min(hours.length-1,Number($('hour').value)));
- const h=hours[idx];$('hourLabel').textContent='+'+h.forecast_hour+'h';
+ const h=hours[idx];$('hourLabel').textContent=formatValidTime(h);
  $('habit').textContent=h.dominant_habit;$('slr').textContent=h.snow_ratio_guidance.range;
  $('slrSub').textContent=h.snow_ratio_guidance.category;
  $('dgz').textContent=h.dgz.depth_m+' m';$('riming').textContent=h.riming_proxy.flag?'Possible':'Not flagged';
@@ -160,7 +160,7 @@ function drawProfile(levels){
  svg.innerHTML=out;
 }
 function renderTable(hours,active){
- $('hours').innerHTML='<table><thead><tr><th>Hour</th><th>Favored habit</th><th>SLR</th><th>DGZ</th></tr></thead><tbody>'+hours.map((h,i)=>'<tr class="'+(i===active?'active':'')+'" data-i="'+i+'"><td>+'+h.forecast_hour+'</td><td>'+h.dominant_habit+'</td><td>'+h.snow_ratio_guidance.range+'</td><td>'+h.dgz.depth_m+' m</td></tr>').join('')+'</tbody></table>';
+ $('hours').innerHTML='<table><thead><tr><th>Valid time (UTC)</th><th>Favored habit</th><th>SLR</th><th>DGZ</th></tr></thead><tbody>'+hours.map((h,i)=>'<tr class="'+(i===active?'active':'')+'" data-i="'+i+'"><td>+'+h.forecast_hour+'</td><td>'+h.dominant_habit+'</td><td>'+h.snow_ratio_guidance.range+'</td><td>'+h.dgz.depth_m+' m</td></tr>').join('')+'</tbody></table>';
  $('hours').querySelectorAll('tr[data-i]').forEach(tr=>tr.addEventListener('click',()=>{$('hour').value=tr.dataset.i;renderHour()}));
 }
 init();
