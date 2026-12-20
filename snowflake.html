@@ -66,14 +66,21 @@ let data=null,siteData=null,currentModel=null;
 const $=id=>document.getElementById(id);
 const fmt=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
 function formatValidTime(h){
- const raw=h?.valid_time;
- const dt=raw?new Date(raw):null;
- if(dt&&!Number.isNaN(dt.getTime())){
-  const hh=String(dt.getUTCHours()).padStart(2,'0');
-  const day=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long'}).format(dt);
-  return hh+'Z '+day;
+ const raw=String(h?.valid_time||'').trim();
+ let dt=null;
+ // BUFKIT valid times commonly arrive as YYMMDD/HHMM (UTC), e.g. 261220/2300.
+ const bufkit=raw.match(/^(\\d{2})(\\d{2})(\\d{2})\\/(\\d{2})(\\d{2})$/);
+ if(bufkit){
+  const [,yy,mm,dd,hh,mi]=bufkit;
+  dt=new Date(Date.UTC(2000+Number(yy),Number(mm)-1,Number(dd),Number(hh),Number(mi)));
+ }else if(raw){
+  const parsed=new Date(raw);
+  if(!Number.isNaN(parsed.getTime()))dt=parsed;
  }
- return h?.forecast_hour!=null?'F'+h.forecast_hour:'—';
+ if(!dt||Number.isNaN(dt.getTime()))return 'Valid time unavailable';
+ const hh=String(dt.getUTCHours()).padStart(2,'0');
+ const day=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long'}).format(dt);
+ return hh+'Z '+day;
 }
 async function init(){
  try{
@@ -170,7 +177,7 @@ function drawProfile(levels){
  svg.innerHTML=out;
 }
 function renderTable(hours,active){
- $('hours').innerHTML='<table><thead><tr><th>Valid time (UTC)</th><th>Favored habit</th><th>SLR</th><th>DGZ</th></tr></thead><tbody>'+hours.map((h,i)=>'<tr class="'+(i===active?'active':'')+'" data-i="'+i+'"><td>+'+h.forecast_hour+'</td><td>'+h.dominant_habit+'</td><td>'+h.snow_ratio_guidance.range+'</td><td>'+h.dgz.depth_m+' m</td></tr>').join('')+'</tbody></table>';
+ $('hours').innerHTML='<table><thead><tr><th>Valid time (UTC)</th><th>Favored habit</th><th>SLR</th><th>DGZ</th></tr></thead><tbody>'+hours.map((h,i)=>'<tr class="'+(i===active?'active':'')+'" data-i="'+i+'"><td>+'+formatValidTime(h)+'</td><td>'+h.dominant_habit+'</td><td>'+h.snow_ratio_guidance.range+'</td><td>'+h.dgz.depth_m+' m</td></tr>').join('')+'</tbody></table>';
  $('hours').querySelectorAll('tr[data-i]').forEach(tr=>tr.addEventListener('click',()=>{$('hour').value=tr.dataset.i;renderHour()}));
 }
 init();
