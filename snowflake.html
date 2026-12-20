@@ -31,9 +31,26 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 .empty{padding:30px;text-align:center;color:var(--muted)}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{grid-template-columns:1fr}}
 @media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.value{font-size:18px}#status{width:100%;margin:0}}
+
+/* Snowfall atmosphere: decorative only, never blocks dashboard controls. */
+body{background:radial-gradient(ellipse at 70% -10%,#1c4968 0,transparent 48%),linear-gradient(180deg,#08182a 0%,#07101d 72%,#0b1d30 100%)}
+header,.toolbar,.card,.panel,main{position:relative;z-index:1}
+.snowfall{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;opacity:.58}
+.snow-layer{position:absolute;inset:-100% 0 0;background-repeat:repeat;background-size:320px 320px;animation:snowfall linear infinite}
+.snow-layer::before{content:"❄";position:absolute;left:0;top:0;width:100%;height:100%;font-size:13px;color:rgba(218,240,255,.72);text-shadow:40px 80px rgba(218,240,255,.55),115px 25px rgba(218,240,255,.45),190px 135px rgba(218,240,255,.65),260px 55px rgba(218,240,255,.5),310px 220px rgba(218,240,255,.55),75px 270px rgba(218,240,255,.4);white-space:pre;letter-spacing:105px;line-height:150px}
+.snow-layer.layer-two{opacity:.52;transform:scale(1.35);animation-duration:34s}
+.snow-layer.layer-three{opacity:.3;transform:scale(1.8);animation-duration:48s}
+.snow-layer.layer-one{animation-duration:23s}
+@keyframes snowfall{from{transform:translate3d(0,-12%,0)}to{transform:translate3d(28px,12%,0)}}
+@media(prefers-reduced-motion:reduce){.snow-layer{animation:none;transform:none}}
 </style>
 </head>
 <body>
+<div class="snowfall" aria-hidden="true">
+ <div class="snow-layer layer-one"></div>
+ <div class="snow-layer layer-two"></div>
+ <div class="snow-layer layer-three"></div>
+</div>
 <header><div class="kicker">NWS Burlington · Winter Forecast Research</div><h1>❄ SNOWFLAKE LAB</h1><p>BUFKIT-based crystal-growth environment diagnostics and experimental snow-to-liquid ratio guidance.</p></header>
 <main>
 <div class="toolbar">
