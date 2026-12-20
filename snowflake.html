@@ -113,7 +113,7 @@ function drawProfile(levels){
  if(!valid.length){svg.innerHTML='';return}
  const pmin=Math.floor(Math.min(...pressures)/50)*50,pmax=Math.ceil(Math.max(...pressures)/50)*50;
  const minT=-50,maxT=10,minRH=0,maxRH=150;
- const y=p=>T+(pmax-p)/(pmax-pmin||1)*ih;
+ const y=p=>T+(p-pmin)/(pmax-pmin||1)*ih;
  // Skew-T transform: isotherms slope up and to the right as pressure decreases.
  const skew=0.32*iw;
  const xT=(temp,p)=>L+(temp-minT)/(maxT-minT)*iw+skew*(pmax-p)/(pmax-pmin||1);
