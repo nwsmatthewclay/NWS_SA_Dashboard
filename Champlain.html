@@ -195,7 +195,7 @@ async function getLakeAirObs(){
   const dir=p.windDirection&&p.windDirection.value!=null?asNumber(p.windDirection.value):null;
   $('airTemp').textContent=f(tempF)+' °F';
   $('airTime').textContent='Colchester Reef · NWS API · '+fmtTime(stamp);
-  if(windMph!=null){$('wind').textContent=f(windMph)+' mph';$('windDetail').textContent:Number.isFinite(dir)?'from '+Math.round(dir)+'° · Colchester Reef':'Colchester Reef sustained wind';updateWind(dir,windMph)}
+  if(windMph!=null){$('wind').textContent=f(windMph)+' mph';$('windDetail').textContent=Number.isFinite(dir)?'from '+Math.round(dir)+'° · Colchester Reef':'Colchester Reef sustained wind';updateWind(dir,windMph)}
   markHealth('Colchester Reef air',f(tempF)+' °F · NWS API',stamp,true);
   return{source:'NWS API',tempF,stamp,windMph,dir:Number.isFinite(dir)?dir:null};
  }catch(e){
