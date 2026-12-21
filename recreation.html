@@ -1788,7 +1788,7 @@ function buildGaugeCard(station) {
     gustOnlyNote +
     sustainedAsOfNote +
     '<div class="temp-row">&#127777;&#65039; <span class="temp">' + fmtVal(station.temp) + '&deg;F</span>' +
-    '<span class="feels">' + station.tempLabel + ' ' + fmtVal(station.feelsLike) + '&deg;F</span></div>' +
+    '<span class="feels">' + station.tempLabel + ' ' + (station.feelsLike == null ? '--' : Math.round(station.feelsLike)) + '&deg;F</span></div>' +
     waterWaveRow +
     '<div class="updated-row">Updated: ' + station.updated +
     (station.dataSource ? ' &middot; ' + station.dataSource : '') + '</div>';
