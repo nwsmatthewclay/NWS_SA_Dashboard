@@ -158,87 +158,32 @@ function updateThermal(water,air){if(water==null||air==null){$('contrast').textC
 function updateWind(dir,speed){if(dir==null)return;const a=((Number(dir)%360)+360)%360;const delta=Math.min(a,360-a,Math.abs(a-180));const align=Math.max(0,Math.cos(Math.min(delta,90)*Math.PI/180))*100;$('fetchBar').style.width=align+'%';$('fetchTag').textContent=align>75?'Along-axis flow':align>40?'Oblique flow':'Cross-lake flow';$('fetchText').textContent='Wind direction '+Math.round(a)+'°; '+(speed!=null?f(speed)+' mph. ':'')+'The lake is oriented approximately north–south. This is a simple directional proxy, not a gridded fetch calculation.';setRiskCard('windCard',speed>=25?'red':speed>=15?'orange':speed>=7?'yellow':'green')}
 function parseCSVLine(line){const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
 async function getColchesterWind(){
- try{
-  // Use the NWS WRH Time Series Viewer for the actual UVM02 Colchester Reef station.
-  // Parse flexibly: the viewer's table can place timestamps in different cells/formats.
-  const url='https://www.weather.gov/wrh/timeseries?site=UVM02&hours=72&units=english&chart=off&headers=on&obs=tabular&hourly=false&pview=standard';
-  const response=await fetch(url,{headers:{Accept:'text/html'},cache:'no-store'});
-  if(!response.ok)throw Error('NWS Time Series HTTP '+response.status);
-  const html=await response.text();
-  const doc=new DOMParser().parseFromString(html,'text/html');
-  const parseStamp=value=>{
-   const t=String(value||'').replace(/\s+/g,' ').trim();
-   if(!t)return null;
-   const candidates=[t];
-   const iso=t.match(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/);
-   if(iso)candidates.unshift(iso[0]);
-   const us=t.match(/\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/i);
-   if(us)candidates.unshift(us[0]);
-   const short=t.match(/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*(?:AM|PM)?/i);
-   if(short)candidates.unshift(short[0]);
-   for(let c of candidates){
-    if(/^\d{1,2}\/\d{1,2}\s/.test(c))c=c.replace(/^(\d{1,2}\/\d{1,2})\s/,'$1/'+new Date().getFullYear()+' ');
-    const d=new Date(c);
-    if(Number.isFinite(d.getTime()))return d.toISOString();
-   }
+  // Actual Colchester Reef platform only: IEM VTWAC station UVM02.
+  const url='https://iem.weather.im/json/current.py?station=UVM02&network=VTWAC';
+  try{
+   const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+   if(!response.ok)throw Error('IEM UVM02 HTTP '+response.status);
+   const payload=await response.json(),ob=payload.last_ob;
+   if(!ob)throw Error('IEM returned no latest observation for UVM02');
+   const kt=ob['windspeed[kt]']!=null?Number(ob['windspeed[kt]']):NaN;
+   const mph=Number.isFinite(kt)&&kt>=0&&kt<=100?kt*1.15078:null;
+   const direction=ob['winddirection[deg]']!=null?Number(ob['winddirection[deg]']):null;
+   const stamp=ob.utc_valid;
+   if(mph==null||!stamp)throw Error('IEM UVM02 response lacks wind speed or timestamp');
+   const age=(Date.now()-new Date(stamp).getTime())/60000;
+   if(!Number.isFinite(age)||age< -10||age>90)throw Error('UVM02 wind is stale ('+Math.round(age)+' minutes old)');
+   $('wind').textContent=f(mph)+' mph';
+   $('windDetail').textContent=(Number.isFinite(direction)?'from '+Math.round(direction)+'° · ':'')+'Colchester Reef · IEM VTWAC · '+fmtTime(stamp);
+   updateWind(direction,mph);
+   markHealth('Colchester Reef observed wind',f(mph)+' mph'+(Number.isFinite(direction)?' · '+Math.round(direction)+'°':''),stamp,true);
+   return {speedMph:mph,dir:direction,stamp,source:'IEM VTWAC UVM02'};
+  }catch(error){
+   $('wind').textContent='—';$('windDetail').textContent='Colchester Reef · '+error.message;
+   markHealth('Colchester Reef observed wind','Unavailable: '+error.message,null,false);
+   console.warn('Colchester Reef IEM UVM02 wind:',error);
    return null;
-  };
-  let found=null;
-  const tables=Array.from(doc.querySelectorAll('table'));
-  for(const table of tables){
-   const rows=Array.from(table.querySelectorAll('tr'));
-   if(rows.length<2)continue;
-   const headerRows=rows.slice(0,Math.min(3,rows.length));
-   const headers=headerRows.map(row=>Array.from(row.querySelectorAll('th,td')).map(cell=>cell.textContent.trim().toLowerCase()));
-   let windIdx=-1,headerRowIdx=0;
-   for(let h=0;h<headers.length;h++){
-    const idx=headers[h].findIndex(v=>/wind/.test(v));
-    if(idx>=0){windIdx=idx;headerRowIdx=h;break;}
-   }
-   if(windIdx<0)continue;
-   for(let i=headerRowIdx+1;i<rows.length;i++){
-    const cells=Array.from(rows[i].querySelectorAll('th,td'));
-    const values=cells.map(cell=>cell.textContent.replace(/\s+/g,' ').trim());
-    if(!values.length)continue;
-    const windText=values[windIdx]||'';
-    const windMatch=windText.match(/\b(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)?\s*(\d+(?:\.\d+)?)(?:\s*(?:G|gusts?)\s*(\d+(?:\.\d+)?))?\b/i);
-    if(!windMatch)continue;
-    let stamp=null;
-    for(const value of values){stamp=parseStamp(value);if(stamp)break;}
-    if(!stamp){
-     const timeEl=rows[i].querySelector('[datetime],time');
-     if(timeEl)stamp=parseStamp(timeEl.getAttribute('datetime')||timeEl.textContent);
-    }
-    if(!stamp){
-     const attr=rows[i].getAttribute('data-time')||rows[i].getAttribute('data-datetime');
-     if(attr)stamp=parseStamp(attr);
-    }
-    if(!stamp)continue;
-    const speed=Number(windMatch[2]);
-    if(!Number.isFinite(speed))continue;
-    found={mph:speed,dirText:windMatch[1]||null,stamp,windText};
-    break;
-   }
-   if(found)break;
   }
-  if(!found)throw Error('UVM02 Time Series page loaded, but no wind row with a recognizable timestamp was found; table layout may have changed');
-  const age=(Date.now()-new Date(found.stamp).getTime())/60000;
-  if(!Number.isFinite(age)||age< -10||age>90)throw Error('Latest parsed UVM02 wind is stale ('+Math.round(age)+' minutes old)');
-  const compass={N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
-  const dir=found.dirText?compass[found.dirText.toUpperCase()]:null;
-  $('wind').textContent=f(found.mph)+' mph';
-  $('windDetail').textContent=(dir!=null?'from '+Math.round(dir)+'° · ':'')+'Colchester Reef · NWS Time Series · '+fmtTime(found.stamp);
-  updateWind(dir,found.mph);
-  markHealth('Colchester Reef observed wind',f(found.mph)+' mph'+(dir!=null?' · '+Math.round(dir)+'°':''),found.stamp,true);
-  return{speedMph:found.mph,dir,stamp:found.stamp,source:'NWS Time Series'};
- }catch(e){
-  console.warn('Colchester Reef NWS Time Series wind:',e);
-  $('wind').textContent='—';
-  $('windDetail').textContent='Colchester Reef · '+(e.message||'unavailable');
-  markHealth('Colchester Reef observed wind','Unavailable: '+(e.message||'Time Series error'),null,false);
-  return null;
  }
-}
 async function getValcour(){
  try{
   const r=await fetch('https://lcri99.github.io/last7.valcour.csv?cb='+Date.now(),{cache:'no-store'});
