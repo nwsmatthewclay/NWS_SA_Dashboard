@@ -756,7 +756,7 @@ async function fetchIemObservation_(stationId, network) {
   try {
     var url = 'https://iem.weather.im/json/current.py?station=' + encodeURIComponent(stationId) +
       '&network=' + encodeURIComponent(network);
-    var resp = await fetchWithTimeout_(url);
+    // Lake-station IEM responses can take longer than the generic 8-second dashboard timeout.\n    // Allow up to 25 seconds; keep the request tied to the actual UVM platform.\n    var resp = await fetchWithTimeout_(url, { cache: 'no-store', headers: { Accept: 'application/json' } }, 25000);
     if (!resp.ok) { console.warn('IEM fetch failed for ' + stationId + '/' + network + ': HTTP ' + resp.status); return null; }
     var ob = (await resp.json()).last_ob;
     if (!ob) return null;
