@@ -159,47 +159,69 @@ function updateWind(dir,speed){if(dir==null)return;const a=((Number(dir)%360)+36
 function parseCSVLine(line){const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
 async function getColchesterWind(){
  try{
-  // The WRH Time Series Viewer is the source the user verified for UVM02.
-  // IEM can time out from some browser networks, and the NWS station API
-  // does not expose every station's observations.
+  // Use the NWS WRH Time Series Viewer for the actual UVM02 Colchester Reef station.
+  // Parse flexibly: the viewer's table can place timestamps in different cells/formats.
   const url='https://www.weather.gov/wrh/timeseries?site=UVM02&hours=72&units=english&chart=off&headers=on&obs=tabular&hourly=false&pview=standard';
   const response=await fetch(url,{headers:{Accept:'text/html'},cache:'no-store'});
   if(!response.ok)throw Error('NWS Time Series HTTP '+response.status);
   const html=await response.text();
   const doc=new DOMParser().parseFromString(html,'text/html');
+  const parseStamp=value=>{
+   const t=String(value||'').replace(/\s+/g,' ').trim();
+   if(!t)return null;
+   const candidates=[t];
+   const iso=t.match(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/);
+   if(iso)candidates.unshift(iso[0]);
+   const us=t.match(/\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/i);
+   if(us)candidates.unshift(us[0]);
+   const short=t.match(/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*(?:AM|PM)?/i);
+   if(short)candidates.unshift(short[0]);
+   for(let c of candidates){
+    if(/^\d{1,2}\/\d{1,2}\s/.test(c))c=c.replace(/^(\d{1,2}\/\d{1,2})\s/,'$1/'+new Date().getFullYear()+' ');
+    const d=new Date(c);
+    if(Number.isFinite(d.getTime()))return d.toISOString();
+   }
+   return null;
+  };
   let found=null;
-  for(const table of Array.from(doc.querySelectorAll('table'))){
+  const tables=Array.from(doc.querySelectorAll('table'));
+  for(const table of tables){
    const rows=Array.from(table.querySelectorAll('tr'));
    if(rows.length<2)continue;
-   const header=Array.from(rows[0].querySelectorAll('th,td')).map(x=>x.textContent.trim().toLowerCase());
-   const windIdx=header.findIndex(x=>x==='wind'||x.includes('wind speed'));
+   const headerRows=rows.slice(0,Math.min(3,rows.length));
+   const headers=headerRows.map(row=>Array.from(row.querySelectorAll('th,td')).map(cell=>cell.textContent.trim().toLowerCase()));
+   let windIdx=-1,headerRowIdx=0;
+   for(let h=0;h<headers.length;h++){
+    const idx=headers[h].findIndex(v=>/wind/.test(v));
+    if(idx>=0){windIdx=idx;headerRowIdx=h;break;}
+   }
    if(windIdx<0)continue;
-   for(let i=1;i<rows.length;i++){
-    const cells=Array.from(rows[i].querySelectorAll('th,td')).map(x=>x.textContent.trim());
-    if(cells.length<=windIdx)continue;
-    const windText=cells[windIdx];
-    const m=windText.match(/(?:NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)?\s*(\d+(?:\.\d+)?)(?:\s*G\s*(\d+(?:\.\d+)?))?/i);
-    if(!m)continue;
-    const timeText=cells[0]||'';
+   for(let i=headerRowIdx+1;i<rows.length;i++){
+    const cells=Array.from(rows[i].querySelectorAll('th,td'));
+    const values=cells.map(cell=>cell.textContent.replace(/\s+/g,' ').trim());
+    if(!values.length)continue;
+    const windText=values[windIdx]||'';
+    const windMatch=windText.match(/\b(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)?\s*(\d+(?:\.\d+)?)(?:\s*(?:G|gusts?)\s*(\d+(?:\.\d+)?))?\b/i);
+    if(!windMatch)continue;
     let stamp=null;
-    const dateMatch=timeText.match(/(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s+\d{1,2}:\d{2}\s*(?:AM|PM))/i);
-    if(dateMatch){
-     let ds=dateMatch[1];
-     if(!/\/\d{2,4}\s/.test(ds))ds=ds.replace(/(\d{1,2}\/\d{1,2})\s/,'$1/'+new Date().getFullYear()+' ');
-     const parsed=new Date(ds);
-     if(Number.isFinite(parsed.getTime()))stamp=parsed.toISOString();
+    for(const value of values){stamp=parseStamp(value);if(stamp)break;}
+    if(!stamp){
+     const timeEl=rows[i].querySelector('[datetime],time');
+     if(timeEl)stamp=parseStamp(timeEl.getAttribute('datetime')||timeEl.textContent);
     }
     if(!stamp){
-     const dt=rows[i].querySelector('[datetime],time');
-     if(dt){const raw=dt.getAttribute('datetime')||dt.textContent;const parsed=new Date(raw);if(Number.isFinite(parsed.getTime()))stamp=parsed.toISOString();}
+     const attr=rows[i].getAttribute('data-time')||rows[i].getAttribute('data-datetime');
+     if(attr)stamp=parseStamp(attr);
     }
     if(!stamp)continue;
-    found={mph:Number(m[1]),dirText:(windText.match(/^(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)/i)||[])[1]||null,stamp,windText};
+    const speed=Number(windMatch[2]);
+    if(!Number.isFinite(speed))continue;
+    found={mph:speed,dirText:windMatch[1]||null,stamp,windText};
     break;
    }
    if(found)break;
   }
-  if(!found)throw Error('UVM02 Time Series page loaded, but no timestamped wind row could be parsed');
+  if(!found)throw Error('UVM02 Time Series page loaded, but no wind row with a recognizable timestamp was found; table layout may have changed');
   const age=(Date.now()-new Date(found.stamp).getTime())/60000;
   if(!Number.isFinite(age)||age< -10||age>90)throw Error('Latest parsed UVM02 wind is stale ('+Math.round(age)+' minutes old)');
   const compass={N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
