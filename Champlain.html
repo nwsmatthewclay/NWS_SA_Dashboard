@@ -158,53 +158,64 @@ function updateThermal(water,air){if(water==null||air==null){$('contrast').textC
 function updateWind(dir,speed){if(dir==null)return;const a=((Number(dir)%360)+360)%360;const delta=Math.min(a,360-a,Math.abs(a-180));const align=Math.max(0,Math.cos(Math.min(delta,90)*Math.PI/180))*100;$('fetchBar').style.width=align+'%';$('fetchTag').textContent=align>75?'Along-axis flow':align>40?'Oblique flow':'Cross-lake flow';$('fetchText').textContent='Wind direction '+Math.round(a)+'°; '+(speed!=null?f(speed)+' mph. ':'')+'The lake is oriented approximately north–south. This is a simple directional proxy, not a gridded fetch calculation.';setRiskCard('windCard',speed>=25?'red':speed>=15?'orange':speed>=7?'yellow':'green')}
 function parseCSVLine(line){const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
 async function getColchesterWind(){
- const asNum=v=>{if(v==null||v===''||String(v).toUpperCase()==='M')return NaN;const n=Number(v);return Number.isFinite(n)?n:NaN};
- const freshStamp=stamp=>{const age=stamp?(Date.now()-new Date(stamp).getTime())/60000:Infinity;return Number.isFinite(age)&&age>=-10&&age<=90};
- const speedToMph=(value,unit)=>{
-  const n=asNum(value);if(!Number.isFinite(n)||n<0||n>100)return null;
-  const u=String(unit||'').toLowerCase();
-  if(u.includes('knot')||u==='kt'||u==='knots')return n*1.15078;
-  if(u.includes('m/s')||u.includes('m_s-1')||u.includes('m.s-1'))return n*2.23694;
-  if(u.includes('km/h')||u.includes('km_h-1'))return n*0.621371;
-  if(u.includes('mph')||u.includes('mi/h'))return n;
+ try{
+  // The WRH Time Series Viewer is the source the user verified for UVM02.
+  // IEM can time out from some browser networks, and the NWS station API
+  // does not expose every station's observations.
+  const url='https://www.weather.gov/wrh/timeseries?site=UVM02&hours=72&units=english&chart=off&headers=on&obs=tabular&hourly=false&pview=standard';
+  const response=await fetch(url,{headers:{Accept:'text/html'},cache:'no-store'});
+  if(!response.ok)throw Error('NWS Time Series HTTP '+response.status);
+  const html=await response.text();
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  let found=null;
+  for(const table of Array.from(doc.querySelectorAll('table'))){
+   const rows=Array.from(table.querySelectorAll('tr'));
+   if(rows.length<2)continue;
+   const header=Array.from(rows[0].querySelectorAll('th,td')).map(x=>x.textContent.trim().toLowerCase());
+   const windIdx=header.findIndex(x=>x==='wind'||x.includes('wind speed'));
+   if(windIdx<0)continue;
+   for(let i=1;i<rows.length;i++){
+    const cells=Array.from(rows[i].querySelectorAll('th,td')).map(x=>x.textContent.trim());
+    if(cells.length<=windIdx)continue;
+    const windText=cells[windIdx];
+    const m=windText.match(/(?:NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)?\s*(\d+(?:\.\d+)?)(?:\s*G\s*(\d+(?:\.\d+)?))?/i);
+    if(!m)continue;
+    const timeText=cells[0]||'';
+    let stamp=null;
+    const dateMatch=timeText.match(/(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s+\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+    if(dateMatch){
+     let ds=dateMatch[1];
+     if(!/\/\d{2,4}\s/.test(ds))ds=ds.replace(/(\d{1,2}\/\d{1,2})\s/,'$1/'+new Date().getFullYear()+' ');
+     const parsed=new Date(ds);
+     if(Number.isFinite(parsed.getTime()))stamp=parsed.toISOString();
+    }
+    if(!stamp){
+     const dt=rows[i].querySelector('[datetime],time');
+     if(dt){const raw=dt.getAttribute('datetime')||dt.textContent;const parsed=new Date(raw);if(Number.isFinite(parsed.getTime()))stamp=parsed.toISOString();}
+    }
+    if(!stamp)continue;
+    found={mph:Number(m[1]),dirText:(windText.match(/^(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|N|NE|E|SE|S|SW|W|NW)/i)||[])[1]||null,stamp,windText};
+    break;
+   }
+   if(found)break;
+  }
+  if(!found)throw Error('UVM02 Time Series page loaded, but no timestamped wind row could be parsed');
+  const age=(Date.now()-new Date(found.stamp).getTime())/60000;
+  if(!Number.isFinite(age)||age< -10||age>90)throw Error('Latest parsed UVM02 wind is stale ('+Math.round(age)+' minutes old)');
+  const compass={N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5};
+  const dir=found.dirText?compass[found.dirText.toUpperCase()]:null;
+  $('wind').textContent=f(found.mph)+' mph';
+  $('windDetail').textContent=(dir!=null?'from '+Math.round(dir)+'° · ':'')+'Colchester Reef · NWS Time Series · '+fmtTime(found.stamp);
+  updateWind(dir,found.mph);
+  markHealth('Colchester Reef observed wind',f(found.mph)+' mph'+(dir!=null?' · '+Math.round(dir)+'°':''),found.stamp,true);
+  return{speedMph:found.mph,dir,stamp:found.stamp,source:'NWS Time Series'};
+ }catch(e){
+  console.warn('Colchester Reef NWS Time Series wind:',e);
+  $('wind').textContent='—';
+  $('windDetail').textContent='Colchester Reef · '+(e.message||'unavailable');
+  markHealth('Colchester Reef observed wind','Unavailable: '+(e.message||'Time Series error'),null,false);
   return null;
- };
- const render=(mph,dir,stamp,source)=>{
-  if(mph==null||!freshStamp(stamp))throw Error('Colchester wind missing or stale');
-  $('wind').textContent=f(mph)+' mph';
-  $('windDetail').textContent=(Number.isFinite(dir)?'from '+Math.round(dir)+'° · ':'')+'Colchester Reef · '+source+' · '+fmtTime(stamp);
-  updateWind(Number.isFinite(dir)?dir:null,mph);
-  markHealth('Colchester Reef observed wind',f(mph)+' mph'+(Number.isFinite(dir)?' · '+Math.round(dir)+'°':''),stamp,true);
-  return{speedMph:mph,dir:Number.isFinite(dir)?dir:null,stamp,source};
- };
- const errors=[];
- // The WRH time-series station is also exposed through the NWS observations API.
- // Read the unitCode rather than assuming a fixed wind-speed unit.
- try{
-  const response=await fetch('https://api.weather.gov/stations/UVM02/observations/latest',{headers:{Accept:'application/geo+json'},cache:'no-store'});
-  if(!response.ok)throw Error('NWS API HTTP '+response.status);
-  const p=(await response.json()).properties||{};
-  const stamp=p.timestamp;
-  const mph=p.windSpeed?speedToMph(p.windSpeed.value,p.windSpeed.unitCode):null;
-  const dir=p.windDirection?asNum(p.windDirection.value):NaN;
-  if(mph==null)throw Error('NWS UVM02 has no usable wind speed or unsupported unit '+(p.windSpeed&&p.windSpeed.unitCode));
-  return render(mph,dir,stamp,'NWS API');
- }catch(e){errors.push('NWS: '+e.message);console.warn('NWS UVM02 wind attempt:',e)}
- // IEM legacy current endpoint: windspeed[kt] is explicitly knots.
- try{
-  const url='https://mesonet.agron.iastate.edu/json/current.py?station=UVM02&network=VTWAC';
-  const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
-  if(!response.ok)throw Error('IEM HTTP '+response.status);
-  const payload=await response.json(),ob=payload.last_ob||{};
-  const kt=asNum(ob['windspeed[kt]']),dir=asNum(ob['winddirection[deg]']),stamp=ob.utc_valid||null;
-  if(!Number.isFinite(kt))throw Error('IEM current response has no windspeed[kt]');
-  return render(kt*1.15078,dir,stamp,'IEM VTWAC');
- }catch(e){errors.push('IEM: '+e.message);console.warn('IEM UVM02 wind attempt:',e)}
- const message=errors.join(' | ');
- $('wind').textContent='—';
- $('windDetail').textContent='Colchester Reef unavailable · '+message;
- markHealth('Colchester Reef observed wind','Unavailable: '+message,null,false);
- return null;
+ }
 }
 async function getValcour(){
  try{
@@ -318,7 +329,7 @@ function renderRegionalDiagnostics(valid){
 }
 async function getHRRRWind(){
  if(hrrrWindCache)return hrrrWindCache;
- hrrrWindCache=Promise.all(lakeWindSites.map(site=>fetch('https://api.open-meteo.com/v1/forecast?latitude='+site.lat+'&longitude='+site.lon+'&hourly=wind_speed_10m,wind_direction_10m&models=hrrr&wind_speed_unit=kn&timezone=UTC&forecast_days=2',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HRRR API HTTP '+r.status);return r.json()})));
+ hrrrWindCache=Promise.all(lakeWindSites.map(site=>fetch('https://api.open-meteo.com/v1/forecast?latitude='+site.lat+'&longitude='+site.lon+'&hourly=wind_speed_10m,wind_direction_10m&models=ncep_hrrr_conus&wind_speed_unit=kn&timezone=UTC&forecast_days=2',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HRRR API HTTP '+r.status);return r.json()})));
  return hrrrWindCache;
 }
 function renderTimeConsistency(glwuValidTime){
