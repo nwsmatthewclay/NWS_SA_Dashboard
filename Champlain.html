@@ -161,7 +161,16 @@ async function getColchesterWind(){
   // Actual Colchester Reef platform only: IEM VTWAC station UVM02.
   const url='https://iem.weather.im/json/current.py?station=UVM02&network=VTWAC';
   try{
-   const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+   // IEM is responding for all three UVM platforms, but may need longer than a
+   // normal browser request. Do not abort this live station request after 8 seconds.
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),25000);
+   let response;
+   try{
+    response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
+   }finally{
+    clearTimeout(timeout);
+   }
    if(!response.ok)throw Error('IEM UVM02 HTTP '+response.status);
    const payload=await response.json(),ob=payload.last_ob;
    if(!ob)throw Error('IEM returned no latest observation for UVM02');
