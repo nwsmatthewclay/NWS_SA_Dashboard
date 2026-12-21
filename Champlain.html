@@ -100,7 +100,7 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
    <div class="pad">
     <div class="kpis">
      <div class="metric risk-green" id="waterCard"><div class="label">Lake water</div><div class="value cyan" id="waterTemp">—</div><div class="detail" id="waterTime">USGS / buoy</div></div>
-     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air · Colchester Reef</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">UVM02 · NWS API</div></div>
+     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air · KBTV</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">UVM02 · NWS API</div></div>
      <div class="metric risk-green" id="contrastCard"><div class="label">Water − air</div><div class="value gold" id="contrast">—</div><div class="detail">Surface thermal contrast</div></div>
      <div class="metric risk-green" id="windCard"><div class="label">Observed wind</div><div class="value green" id="wind">—</div><div class="detail" id="windDetail">Speed / direction</div></div>
     </div>
@@ -154,7 +154,7 @@ function fmtTime(t){if(!t)return'unknown time';const d=new Date(t);return Number
 function markHealth(name,value,stamp,ok){health[name]={value,stamp,ok};renderHealth()}
 function setRiskCard(id,level){const el=$(id);if(!el)return;el.classList.remove('risk-green','risk-yellow','risk-orange','risk-red');el.classList.add('risk-'+level)}
 function renderHealth(){const rows=Object.entries(health);$('healthRows').innerHTML=rows.map(([n,x])=>'<tr><td>'+n+'</td><td>'+x.value+(x.stamp?' <span class="sub">· '+fmtTime(x.stamp)+'</span>':'')+'</td><td style="color:'+(x.ok?'var(--green)':'var(--gold)')+'">'+(x.ok?'AVAILABLE':'MISSING / STALE')+'</td></tr>').join('');const n=rows.filter(x=>x[1].ok).length;$('healthBadge').textContent=n+' / '+rows.length+' feeds available'}
-function updateThermal(water,air){if(water==null||air==null){$('contrast').textContent='—';$('contrastCard').className='metric';$('thermalBar').style.width='0%';$('thermalTag').textContent='Missing data';$('thermalText').textContent='Need current USGS lake-water and Colchester Reef (UVM02) air temperatures. No substitute station is used.';return}const d=water-air;setRiskCard('contrastCard',d>=20?'red':d>=15?'orange':d>=8?'yellow':'green');$('contrast').textContent=(d>0?'+':'')+f(d)+' °F';$('contrast').className='value '+(d>=18?'gold':'cyan');const score=Math.max(0,Math.min(100,(d+2)/22*100));$('thermalBar').style.width=score+'%';$('thermalTag').textContent=d>=18?'Strong contrast':d>=10?'Moderate contrast':d>0?'Weak contrast':'No positive contrast';$('thermalText').textContent='Water is '+f(d)+'°F '+(d>=0?'warmer':'colder')+' than the reported air. This is a surface contrast only; lake-effect cloud depth depends on the full vertical profile.'}
+function updateThermal(water,air){if(water==null||air==null){$('contrast').textContent='—';$('contrastCard').className='metric';$('thermalBar').style.width='0%';$('thermalTag').textContent='Missing data';$('thermalText').textContent='Need current USGS lake-water and KBTV air temperatures. No substitute station is used.';return}const d=water-air;setRiskCard('contrastCard',d>=20?'red':d>=15?'orange':d>=8?'yellow':'green');$('contrast').textContent=(d>0?'+':'')+f(d)+' °F';$('contrast').className='value '+(d>=18?'gold':'cyan');const score=Math.max(0,Math.min(100,(d+2)/22*100));$('thermalBar').style.width=score+'%';$('thermalTag').textContent=d>=18?'Strong contrast':d>=10?'Moderate contrast':d>0?'Weak contrast':'No positive contrast';$('thermalText').textContent='Water is '+f(d)+'°F '+(d>=0?'warmer':'colder')+' than the reported air. This is a surface contrast only; lake-effect cloud depth depends on the full vertical profile.'}
 function updateWind(dir,speed){if(dir==null)return;const a=((Number(dir)%360)+360)%360;const delta=Math.min(a,360-a,Math.abs(a-180));const align=Math.max(0,Math.cos(Math.min(delta,90)*Math.PI/180))*100;$('fetchBar').style.width=align+'%';$('fetchTag').textContent=align>75?'Along-axis flow':align>40?'Oblique flow':'Cross-lake flow';$('fetchText').textContent='Wind direction '+Math.round(a)+'°; '+(speed!=null?f(speed)+' mph. ':'')+'The lake is oriented approximately north–south. This is a simple directional proxy, not a gridded fetch calculation.';setRiskCard('windCard',speed>=25?'red':speed>=15?'orange':speed>=7?'yellow':'green')}
 function parseCSVLine(line){const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
 async function getValcour(){
@@ -180,29 +180,28 @@ async function getValcour(){
 async function getLakeAirObs(){
  const asNumber=value=>{if(value==null||value===''||String(value).trim().toUpperCase()==='M')return NaN;const n=Number(value);return Number.isFinite(n)?n:NaN};
  try{
-  // Colchester Reef station identifier in the NWS API.
-  const url='https://api.weather.gov/stations/UVM02/observations/latest';
+  // Burlington International Airport (KBTV) is the selected lake-area air proxy.
+  const url='https://api.weather.gov/stations/KBTV/observations/latest';
   const response=await fetch(url,{headers:{Accept:'application/geo+json'},cache:'no-store'});
-  if(!response.ok)throw Error('NWS API HTTP '+response.status+' for UVM02');
+  if(!response.ok)throw Error('NWS API HTTP '+response.status+' for KBTV');
   const payload=await response.json(),p=payload.properties||{};
   const tempC=p.temperature&&p.temperature.value!=null?asNumber(p.temperature.value):NaN;
-  const tempF=tempC*9/5+32;
-  const stamp=p.timestamp;
+  const tempF=tempC*9/5+32,stamp=p.timestamp;
   const age=stamp?(Date.now()-new Date(stamp).getTime())/3600000:Infinity;
-  if(!Number.isFinite(tempF)||!stamp||!Number.isFinite(age)||age>3||age< -1)throw Error('NWS API returned no valid UVM02 air temperature within the last 3 hours'+(stamp?' (latest timestamp '+stamp+')':''));
+  if(!Number.isFinite(tempF)||!stamp||!Number.isFinite(age)||age>3||age< -1)throw Error('NWS API returned no valid KBTV air temperature within the last 3 hours'+(stamp?' (latest timestamp '+stamp+')':''));
   const windMps=p.windSpeed&&p.windSpeed.value!=null?asNumber(p.windSpeed.value):NaN;
   const windMph=Number.isFinite(windMps)?windMps*2.23694:null;
   const dir=p.windDirection&&p.windDirection.value!=null?asNumber(p.windDirection.value):null;
   $('airTemp').textContent=f(tempF)+' °F';
-  $('airTime').textContent='Colchester Reef · NWS API · '+fmtTime(stamp);
-  if(windMph!=null){$('wind').textContent=f(windMph)+' mph';$('windDetail').textContent=Number.isFinite(dir)?'from '+Math.round(dir)+'° · Colchester Reef':'Colchester Reef sustained wind';updateWind(dir,windMph)}
-  markHealth('Colchester Reef air',f(tempF)+' °F · NWS API',stamp,true);
-  return{source:'NWS API',tempF,stamp,windMph,dir:Number.isFinite(dir)?dir:null};
+  $('airTime').textContent='KBTV · NWS API · '+fmtTime(stamp);
+  if(windMph!=null){$('wind').textContent=f(windMph)+' mph';$('windDetail').textContent=Number.isFinite(dir)?'from '+Math.round(dir)+'° · KBTV':'KBTV sustained wind';updateWind(dir,windMph)}
+  markHealth('KBTV lake-area air',f(tempF)+' °F · NWS API',stamp,true);
+  return{source:'NWS API KBTV',tempF,stamp,windMph,dir:Number.isFinite(dir)?dir:null};
  }catch(e){
-  console.warn('Colchester Reef NWS API observation:',e);
+  console.warn('KBTV lake-area air observation:',e);
   $('airTemp').textContent='—';
-  $('airTime').textContent='NWS API · '+(e.message||'observation unavailable');
-  markHealth('Colchester Reef air','Unavailable: '+(e.message||'NWS API error'),null,false);
+  $('airTime').textContent='KBTV · '+(e.message||'observation unavailable');
+  markHealth('KBTV lake-area air','Unavailable: '+(e.message||'NWS API error'),null,false);
   return null;
  }
 }
@@ -248,7 +247,7 @@ async function refresh(){const now=new Date();$('updated').textContent='Updating
  const waterF=waterObs&&Number.isFinite(waterObs.f)?waterObs.f:null,airF=airObs&&Number.isFinite(airObs.tempF)?airObs.tempF:null;
  updateThermal(waterF,airF);
  if(!airObs&&valcourWind&&valcourWind.speedMph!=null){$('wind').textContent=f(valcourWind.speedMph)+' mph';$('windDetail').textContent=valcourWind.dir!=null?'from '+Math.round(valcourWind.dir)+'° · Valcour (supplemental)':'Valcour (supplemental)';updateWind(valcourWind.dir,valcourWind.speedMph)}
- if(waterF!=null&&airF!=null){const d=waterF-airF;$('headline').textContent=d>=10?'Colchester Reef (UVM02) air and USGS lake-water observations show a '+f(d)+'°F surface contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.':'Colchester Reef (UVM02) and USGS show a '+f(d)+'°F surface contrast. Check the vertical profile, moisture and radar before inferring lake-effect snow.'}
+ if(waterF!=null&&airF!=null){const d=waterF-airF;$('headline').textContent=d>=10?'KBTV (UVM02) air and USGS lake-water observations show a '+f(d)+'°F surface contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.':'Colchester Reef (UVM02) and USGS show a '+f(d)+'°F surface contrast. Check the vertical profile, moisture and radar before inferring lake-effect snow.'}
  else{$('headline').textContent='Surface thermal contrast withheld: current USGS lake-water and/or Colchester Reef (UVM02) air temperature is unavailable. No alternate station is silently substituted.'}
  await getRap(Number($('windForecastHour').value)||0,true);
  if(windForecastFrames.length)renderWindForecast($('windForecastHour').value);
