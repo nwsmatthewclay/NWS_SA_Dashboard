@@ -2507,7 +2507,7 @@ for model in MODELS:
             url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
 
         try:
-            response = requests.get(url, timeout=30)
+            response = requests.get(url, timeout=(8, 20))
             response.raise_for_status()
         except Exception as e:
             print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {e}")
@@ -2725,6 +2725,12 @@ except Exception as e:
 # ============================================================
 
 forecast_df = pd.DataFrame(all_forecast_results)
+if forecast_df.empty or "VALID_TIME" not in forecast_df.columns:
+    raise RuntimeError(
+        "No usable BUFKIT forecast profiles were retrieved from any model/site. "
+        "Google Sheets were not modified; existing data has been preserved. "
+        "Check BUFKIT upstream connectivity and the fetch diagnostics above."
+    )
 forecast_df["DISPLAY_TIME"] = forecast_df["VALID_TIME"].str[-4:].str[:2] + "Z"
 
 # put MODEL/SITE/FHOUR first for readability
@@ -2749,13 +2755,22 @@ print(f"Current rows  : {len(current_df)}")
 spreadsheet = gc.open_by_key("11FjM4i1s0SpOE5y5_nPDRzLEsoAPA62keyS06a0G3Fo")
 
 forecast_sheet = spreadsheet.worksheet("Forecast")
+current_sheet = spreadsheet.worksheet("Current")
+
+# Never replace a previously populated tab with an empty/partial result.
+if forecast_df.empty or current_df.empty:
+    raise RuntimeError(
+        f"Refusing to publish incomplete BUFKIT output: "
+        f"forecast_rows={len(forecast_df)}, current_rows={len(current_df)}. "
+        "Existing Google Sheets data has been preserved."
+    )
+
 forecast_sheet.clear()
 forecast_sheet.update(
     [forecast_df.columns.tolist()] + forecast_df.values.tolist()
 )
 print("Forecast sheet updated successfully")
 
-current_sheet = spreadsheet.worksheet("Current")
 current_sheet.clear()
 current_sheet.update(
     [current_df.columns.tolist()] + current_df.values.tolist()
