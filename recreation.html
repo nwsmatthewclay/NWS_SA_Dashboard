@@ -998,28 +998,35 @@ async function fetchIemLakeWindObservation_(stationId, network) {
     if (!rows || !rows.length) return null;
 
     var latestWindRow = null;
+    var latestGustRow = null;
     for (var i = rows.length - 1; i >= 0; i--) {
       var row = rows[i];
       var sustainedKt = row.sknt != null ? Number(row.sknt) : NaN;
       var gustKt = row.gust != null ? Number(row.gust) : NaN;
-      if ((Number.isFinite(sustainedKt) && sustainedKt >= 0) ||
-          (Number.isFinite(gustKt) && gustKt >= 0)) {
+      if (!latestWindRow &&
+          ((Number.isFinite(sustainedKt) && sustainedKt >= 0) ||
+           (Number.isFinite(gustKt) && gustKt >= 0))) {
         latestWindRow = row;
-        break;
       }
+      if (!latestGustRow && Number.isFinite(gustKt) && gustKt >= 0) {
+        latestGustRow = row;
+      }
+      if (latestWindRow && latestGustRow) break;
     }
-    if (!latestWindRow) return null;
+    if (!latestWindRow && !latestGustRow) return null;
 
-    var sustainedKt = latestWindRow.sknt != null ? Number(latestWindRow.sknt) : NaN;
-    var gustKt = latestWindRow.gust != null ? Number(latestWindRow.gust) : NaN;
-    var direction = latestWindRow.drct != null ? Number(latestWindRow.drct) : NaN;
+    var sustainedKt = latestWindRow && latestWindRow.sknt != null
+      ? Number(latestWindRow.sknt) : NaN;
+    var gustKt = latestGustRow ? Number(latestGustRow.gust) : NaN;
+    var direction = latestWindRow && latestWindRow.drct != null
+      ? Number(latestWindRow.drct) : NaN;
 
     return {
       sustainedMph: Number.isFinite(sustainedKt) && sustainedKt >= 0 ? sustainedKt * 1.15078 : null,
       gustMph: Number.isFinite(gustKt) && gustKt >= 0 ? gustKt * 1.15078 : null,
       directionDeg: Number.isFinite(direction) ? direction : null,
-      windTimestamp: latestWindRow.utc_valid || latestWindRow.valid || null,
-      gustTimestamp: latestWindRow.utc_valid || latestWindRow.valid || null
+      windTimestamp: latestWindRow ? (latestWindRow.utc_valid || latestWindRow.valid || null) : null,
+      gustTimestamp: latestGustRow ? (latestGustRow.utc_valid || latestGustRow.valid || null) : null
     };
   } catch (err) {
     console.warn('fetchIemLakeWindObservation_ error for ' + stationId + '/' + network + ':', err);
