@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -2490,6 +2491,36 @@ precip_data = fetch_rainfall_totals(SITE_GHCND)
 # SOUNDING LOOP  (now over MODELS x sites)
 # ============================================================
 
+# Fetch BUFKIT files concurrently: the previous serial loop could spend
+# 30 seconds per unavailable file and exhaust the 32-minute job window.
+def fetch_bufkit_payload(model, site):
+    if model == "gfs":
+        url = f"https://meteor.geol.iastate.edu/data/bufkit/gfsm/gfs3_{site}.buf"
+    else:
+        url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
+    try:
+        response = requests.get(url, timeout=(8, 20))
+        response.raise_for_status()
+        if not response.text.strip():
+            raise ValueError("empty BUFKIT response")
+        return model, site, response.text, None
+    except Exception as exc:
+        return model, site, None, str(exc)
+
+bufkit_payloads = {}
+bufkit_jobs = [(model, site) for model in MODELS for site in sites]
+print(f"Fetching {len(bufkit_jobs)} BUFKIT model/site files (8 concurrent workers)...", flush=True)
+with ThreadPoolExecutor(max_workers=8) as executor:
+    for model, site, payload, error in executor.map(
+        lambda item: fetch_bufkit_payload(*item), bufkit_jobs
+    ):
+        if error:
+            print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {error}", flush=True)
+        else:
+            bufkit_payloads[(model, site)] = payload
+            print(f"  Retrieved {model.upper()} {site.upper()} BUFKIT ({len(payload):,} chars)", flush=True)
+print(f"BUFKIT retrieval complete: {len(bufkit_payloads)}/{len(bufkit_jobs)} files available.", flush=True)
+
 all_forecast_results = []
 all_current_results  = []
 
@@ -2499,21 +2530,11 @@ for model in MODELS:
     for site in sites:
         print(f"Processing {model.upper()} {site.upper()}")
 
-        # GFS uses the legacy IEM BUFKIT GFS-Mos path and filename convention.
-        # RAP/HRRR/RRFS continue using the metfs1 model/model_site layout.
-        if model == "gfs":
-            url = f"https://meteor.geol.iastate.edu/data/bufkit/gfsm/gfs3_{site}.buf"
-        else:
-            url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
-
-        try:
-            response = requests.get(url, timeout=(8, 20))
-            response.raise_for_status()
-        except Exception as e:
-            print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {e}")
+        payload = bufkit_payloads.get((model, site))
+        if payload is None:
             continue
 
-        lines = response.text.splitlines()
+        lines = payload.splitlines()
 
         # BUFKIT files do not always place the initialization TIME record
         # within the first 50 lines (notably the GFS MOS feed). Search the
