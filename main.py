@@ -1,4 +1,6 @@
 import re
+import hashlib
+import gzip
 import shutil
 import io
 import requests
@@ -2491,35 +2493,102 @@ precip_data = fetch_rainfall_totals(SITE_GHCND)
 # SOUNDING LOOP  (now over MODELS x sites)
 # ============================================================
 
-# Fetch BUFKIT files concurrently: the previous serial loop could spend
-# 30 seconds per unavailable file and exhaust the 32-minute job window.
+# Fetch BUFKIT files concurrently and use HTTP validators so unchanged
+# model/site files return 304 Not Modified without retransmitting the BUFKIT.
+# Compressed raw files + validator metadata live under outputs/ and persist
+# through the workflow's existing generated-output commit.
+BUFKIT_CACHE_DIR = REPO_OUTPUT_DIR / "bufkit_cache"
+BUFKIT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+BUFKIT_MANIFEST_PATH = REPO_OUTPUT_DIR / "bufkit_cache_manifest.json"
+try:
+    with BUFKIT_MANIFEST_PATH.open("r", encoding="utf-8") as handle:
+        bufkit_cache_manifest = json.load(handle)
+    if not isinstance(bufkit_cache_manifest, dict):
+        bufkit_cache_manifest = {}
+except (FileNotFoundError, json.JSONDecodeError, OSError):
+    bufkit_cache_manifest = {}
+
 def fetch_bufkit_payload(model, site):
     if model == "gfs":
         url = f"https://meteor.geol.iastate.edu/data/bufkit/gfsm/gfs3_{site}.buf"
     else:
         url = f"https://metfs1.agron.iastate.edu/data/bufkit/{model}/{model}_{site}.buf"
+
+    cache_key = f"{model.lower()}_{site.lower()}"
+    cache_path = BUFKIT_CACHE_DIR / f"{cache_key}.buf.gz"
+    cached_meta = bufkit_cache_manifest.get(cache_key, {})
+    cached_payload = None
+    if cache_path.exists():
+        try:
+            with gzip.open(cache_path, "rt", encoding="utf-8", errors="replace") as handle:
+                cached_payload = handle.read()
+        except (OSError, EOFError):
+            cached_payload = None
+
+    headers = {}
+    if cached_payload is not None:
+        if cached_meta.get("etag"):
+            headers["If-None-Match"] = cached_meta["etag"]
+        if cached_meta.get("last_modified"):
+            headers["If-Modified-Since"] = cached_meta["last_modified"]
+
     try:
-        response = requests.get(url, timeout=(8, 20))
+        response = requests.get(url, headers=headers, timeout=(8, 20))
+        if response.status_code == 304:
+            if cached_payload is None:
+                raise ValueError("server returned 304 but no valid local BUFKIT cache exists")
+            return model, site, cached_payload, "unchanged"
+
         response.raise_for_status()
-        if not response.text.strip():
+        payload = response.text
+        if not payload.strip():
             raise ValueError("empty BUFKIT response")
-        return model, site, response.text, None
+
+        digest = hashlib.sha256(response.content).hexdigest()
+        previous_digest = cached_meta.get("sha256")
+        changed = digest != previous_digest or cached_payload is None
+        if changed:
+            with gzip.open(cache_path, "wt", encoding="utf-8") as handle:
+                handle.write(payload)
+
+        bufkit_cache_manifest[cache_key] = {
+            "etag": response.headers.get("ETag") or cached_meta.get("etag"),
+            "last_modified": response.headers.get("Last-Modified") or cached_meta.get("last_modified"),
+            "sha256": digest,
+            "bytes": len(response.content),
+            "checked_utc": datetime.now(timezone.utc).isoformat(),
+        }
+        return model, site, payload, "updated" if changed else "same-content"
     except Exception as exc:
+        # On a transient upstream outage, use the last known-good BUFKIT file
+        # so the dashboard can still produce a coherent run. The initialization
+        # time remains visible in the parsed data; it is not relabeled as fresh.
+        if cached_payload is not None:
+            return model, site, cached_payload, f"cache-fallback ({exc})"
         return model, site, None, str(exc)
 
 bufkit_payloads = {}
 bufkit_jobs = [(model, site) for model in MODELS for site in sites]
-print(f"Fetching {len(bufkit_jobs)} BUFKIT model/site files (8 concurrent workers)...", flush=True)
+print(f"Checking {len(bufkit_jobs)} BUFKIT model/site files (8 concurrent workers)...", flush=True)
 with ThreadPoolExecutor(max_workers=8) as executor:
-    for model, site, payload, error in executor.map(
+    for model, site, payload, status in executor.map(
         lambda item: fetch_bufkit_payload(*item), bufkit_jobs
     ):
-        if error:
-            print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {error}", flush=True)
+        if payload is None:
+            print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {status}", flush=True)
         else:
             bufkit_payloads[(model, site)] = payload
-            print(f"  Retrieved {model.upper()} {site.upper()} BUFKIT ({len(payload):,} chars)", flush=True)
-print(f"BUFKIT retrieval complete: {len(bufkit_payloads)}/{len(bufkit_jobs)} files available.", flush=True)
+            print(f"  {model.upper()} {site.upper()}: {status}; {len(payload):,} chars", flush=True)
+
+with BUFKIT_MANIFEST_PATH.open("w", encoding="utf-8") as handle:
+    json.dump(bufkit_cache_manifest, handle, indent=2, sort_keys=True)
+
+unchanged_count = sum(
+    1 for value in bufkit_cache_manifest.values()
+    if value.get("checked_utc", "").startswith(datetime.now(timezone.utc).date().isoformat())
+)
+print(f"BUFKIT retrieval complete: {len(bufkit_payloads)}/{len(bufkit_jobs)} files available; "
+      f"cache metadata saved to {BUFKIT_MANIFEST_PATH}.", flush=True)
 
 all_forecast_results = []
 all_current_results  = []
