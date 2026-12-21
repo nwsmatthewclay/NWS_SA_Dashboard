@@ -1090,7 +1090,9 @@ function mergeObservations_(noaa, iem, coopWind, rr2Temp) {
     gustTimestamp = noaa.timestamp;
   } else if (coopWind && coopWind.gustMph != null) {
     gustMph = coopWind.gustMph;
-    gustTimestamp = coopWind.windTimestamp;
+    // Lake-platform history reports gust and sustained on independently
+    // timestamped rows; use the gust row's own timestamp when available.
+    gustTimestamp = coopWind.gustTimestamp || coopWind.windTimestamp;
   }
 
   // Physical sanity check: gust can never legitimately be lower than sustained
@@ -1104,7 +1106,9 @@ function mergeObservations_(noaa, iem, coopWind, rr2Temp) {
   // zero/blank sustained wind and only gusts". Sustained drives the barb itself
   // and matters more, so it's never the one dropped: on conflict, keep
   // sustained and suppress gust instead.
-  if (sustainedMph != null && gustMph != null && gustMph < sustainedMph) {
+  var sameWindReport = sustainedTimestamp && gustTimestamp &&
+    new Date(sustainedTimestamp).getTime() === new Date(gustTimestamp).getTime();
+  if (sameWindReport && sustainedMph != null && gustMph != null && gustMph < sustainedMph) {
     gustMph = null;
     gustTimestamp = null;
   }
