@@ -1841,7 +1841,7 @@ function buildGaugeCard(station) {
     '<div class="metar-line">' + metarLineHTML(station.sustained, station.directionDeg, station.gust) + '</div>' +
     gustOnlyNote +
     sustainedAsOfNote +
-    '<div class="temp-row">&#127777;&#65039; <span class="temp">' + fmtVal(station.temp) + '&deg;F</span>' +
+    '<div class="temp-row">&#127777;&#65039; <span class="temp">' + (station.temp == null ? '--' : Math.round(station.temp)) + '&deg;F</span>' +
     '<span class="feels">' + station.tempLabel + ' ' + (station.feelsLike == null ? '--' : Math.round(station.feelsLike)) + '&deg;F</span></div>' +
     waterWaveRow +
     '<div class="updated-row">Updated: ' + station.updated +
