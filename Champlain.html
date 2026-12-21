@@ -178,21 +178,55 @@ async function getValcour(){
  }catch(e){console.warn('Valcour supplemental wind:',e);markHealth('Valcour buoy wind','Unavailable: '+e.message,null,false);return null}
 }
 async function getLakeAirObs(){
- const candidate=(source,tempF,stamp,windMph,dir)=>{const age=stamp?(Date.now()-new Date(stamp).getTime())/3600000:Infinity;if(!Number.isFinite(tempF)||!Number.isFinite(age)||age>3||age< -1)return null;return{source,tempF,stamp,windMph:Number.isFinite(windMph)?windMph:null,dir:Number.isFinite(dir)?dir:null}};
+ const asNumber=value=>{if(value==null||value===''||String(value).trim().toUpperCase()==='M')return NaN;const n=Number(value);return Number.isFinite(n)?n:NaN};
+ const first=(obj,keys)=>{for(const key of keys){if(obj&&obj[key]!=null&&obj[key]!==''&&String(obj[key]).trim().toUpperCase()!=='M')return obj[key]}return null};
+ const parseStamp=value=>{if(!value)return null;let d=new Date(value);if(Number.isNaN(+d)&&typeof value==='string'&&/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value))d=new Date(value.replace(' ','T')+'Z');return Number.isNaN(+d)?null:d.toISOString()};
+ const makeCandidate=(source,tempValue,stampValue,windValue,dirValue)=>{
+  const tempF=asNumber(tempValue),stamp=parseStamp(stampValue),age=stamp?(Date.now()-new Date(stamp).getTime())/3600000:Infinity;
+  if(!Number.isFinite(tempF)||!stamp||!Number.isFinite(age)||age>3||age< -1)return null;
+  return{source,tempF,stamp,age,windMph:Number.isFinite(asNumber(windValue))?asNumber(windValue):null,dir:Number.isFinite(asNumber(dirValue))?asNumber(dirValue):null};
+ };
+ const diagnostics=[];
  try{
   const [nwsResp,iemResp]=await Promise.all([
    fetch('https://api.weather.gov/stations/UVM02/observations/latest',{headers:{Accept:'application/geo+json'},cache:'no-store'}),
-   fetch('https://mesonet.agron.iastate.edu/json/current.py?station=UVM02&network=VTWAC',{cache:'no-store'})
+   fetch('https://mesonet.agron.iastate.edu/json/current.py?station=UVM02&network=VTWAC',{headers:{Accept:'application/json'},cache:'no-store'})
   ]);
   let nws=null,iem=null;
-  if(nwsResp.ok){const p=(await nwsResp.json()).properties||{};nws=candidate('NWS API',p.temperature&&p.temperature.value!=null?Number(p.temperature.value)*9/5+32:NaN,p.timestamp,p.windSpeed&&p.windSpeed.value!=null?Number(p.windSpeed.value)*2.23694:NaN,p.windDirection&&p.windDirection.value!=null?Number(p.windDirection.value):NaN)}
-  if(iemResp.ok){const ob=(await iemResp.json()).last_ob;if(ob)iem=candidate('IEM',ob['airtemp[F]']!=null?Number(ob['airtemp[F]']):NaN,ob.utc_valid,ob['windspeed[kt]']!=null?Number(ob['windspeed[kt]'])*1.15078:NaN,ob['winddirection[deg]']!=null?Number(ob['winddirection[deg]']):NaN)}
+  if(nwsResp.ok){
+   try{const payload=await nwsResp.json(),p=payload.properties||payload;
+    nws=makeCandidate('NWS API',p.temperature&&p.temperature.value!=null?Number(p.temperature.value)*9/5+32:first(p,['temperature_f','temp_f','tmpf']),first(p,['timestamp','valid','utc_valid']),p.windSpeed&&p.windSpeed.value!=null?Number(p.windSpeed.value)*2.23694:first(p,['wind_speed_mph','sknt']),p.windDirection&&p.windDirection.value!=null?Number(p.windDirection.value):first(p,['wind_direction','drct']));
+    diagnostics.push(nws?'NWS API: valid':'NWS API: response received, but temperature/time missing, invalid, or older than 3 h');
+   }catch(e){diagnostics.push('NWS API parse: '+e.message)}
+  }else diagnostics.push('NWS API HTTP '+nwsResp.status);
+  if(iemResp.ok){
+   try{
+    const payload=await iemResp.json();
+    const obs=payload.last_ob||payload.observation||payload.data&&payload.data[0]||payload.observations&&payload.observations[0]||payload;
+    const temp=first(obs,['airtemp[F]','airtemp_f','tmpf','tmpf[F]','temperature_f','air_temperature_f','airtemp','temperature']);
+    const stamp=first(obs,['utc_valid','valid','timestamp','observation_time','time']);
+    const wind=first(obs,['windspeed[kt]','sknt','wind_speed_kt']);
+    const dir=first(obs,['winddirection[deg]','drct','wind_direction']);
+    iem=makeCandidate('IEM',temp,stamp,wind==null?null:asNumber(wind)*1.15078,dir);
+    diagnostics.push(iem?'IEM: valid':'IEM: payload received, but no usable air temperature/time. Fields: '+Object.keys(obs||{}).slice(0,18).join(', '));
+   }catch(e){diagnostics.push('IEM parse: '+e.message)}
+  }else diagnostics.push('IEM HTTP '+iemResp.status);
+  // IEM is the primary source. Use NWS only if IEM has no fresh usable report.
   const obs=iem||nws;
-  if(!obs)throw Error('No fresh, valid Colchester Reef temperature from IEM or NWS API (maximum age 3 h)');
-  $('airTemp').textContent=f(obs.tempF)+' °F';$('airTime').textContent='Colchester Reef · '+obs.source+' · '+fmtTime(obs.stamp);
+  if(!obs)throw Error(diagnostics.join(' | ')||'No valid Colchester Reef report');
+  $('airTemp').textContent=f(obs.tempF)+' °F';
+  $('airTime').textContent='Colchester Reef · '+obs.source+' · '+fmtTime(obs.stamp);
   if(obs.windMph!=null){$('wind').textContent=f(obs.windMph)+' mph';$('windDetail').textContent=obs.dir!=null?'from '+Math.round(obs.dir)+'° · Colchester Reef':'Colchester Reef sustained wind';updateWind(obs.dir,obs.windMph)}
-  markHealth('Colchester Reef air',f(obs.tempF)+' °F · '+obs.source,obs.stamp,true);return obs;
- }catch(e){console.warn('Colchester Reef observations:',e);$('airTemp').textContent='—';$('airTime').textContent='Colchester Reef · unavailable (no substitute)';markHealth('Colchester Reef air','Unavailable: '+e.message,null,false);return null}
+  markHealth('Colchester Reef air',f(obs.tempF)+' °F · '+obs.source,obs.stamp,true);
+  return obs;
+ }catch(e){
+  const detail=e.message||'Unknown retrieval error';
+  console.warn('Colchester Reef observations:',detail);
+  $('airTemp').textContent='—';
+  $('airTime').textContent='UVM02 unavailable · '+detail;
+  markHealth('Colchester Reef air','Unavailable: '+detail,null,false);
+  return null;
+ }
 }
 async function getWaterUSGS(){const sites=[{id:'04294500',name:'Burlington'},{id:'04295000',name:'Burton Island'},{id:'04294413',name:'Diamond Island'}];try{const url='https://waterservices.usgs.gov/nwis/iv/?format=json&sites='+sites.map(s=>s.id).join(',')+'&parameterCd=00010&siteStatus=all';const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();const ts=j.value&&j.value.timeSeries||[];const readings=sites.map(site=>{let best=null;for(const s of ts){const code=s.sourceInfo&&s.sourceInfo.siteCode&&s.sourceInfo.siteCode[0]&&s.sourceInfo.siteCode[0].value;if(code!==site.id)continue;for(const v of(s.values||[])){const unit=v.variable&&v.variable.unit&&v.variable.unit.unitCode;for(const p of(v.value||[])){const n=Number(p.value);if(p.value===''||p.value==null||!Number.isFinite(n))continue;const c=unit==='deg F'?(n-32)*5/9:n;if(c < -5 || c > 35)continue;if(!best||new Date(p.dateTime)>new Date(best.time))best={value:n,time:p.dateTime,unit,c}}}}if(!best)return{...site,ok:false};const age=(Date.now()-new Date(best.time).getTime())/3600000;return{...site,c:best.c,f:best.c*9/5+32,time:best.time,age,ok:age>=-1&&age<=36}});$('usgsStationRows').innerHTML=readings.map(x=>'<tr><td><a href="https://waterdata.usgs.gov/monitoring-location/USGS-'+x.id+'" target="_blank" rel="noopener" style="color:var(--cyan)">'+x.name+'</a><div class="sub">'+x.id+'</div></td><td>'+(x.c!=null?f(x.f)+' °F / '+f(x.c)+' °C':'—')+'</td><td>'+(x.time?fmtTime(x.time):'No valid water-temperature reading')+'</td><td style="color:'+(x.ok?'var(--green)':'var(--gold)')+'">'+(x.ok?'CURRENT':x.time?'STALE':'NO VALID DATA')+'</td></tr>').join('');for(const x of readings)markHealth('USGS water · '+x.name,x.c!=null?f(x.f)+' °F'+(x.ok?'':' · stale'):'No valid water temperature',x.time,x.ok);const current=readings.filter(x=>x.ok);if(!current.length){$('waterTemp').textContent='—';$('waterTime').textContent='USGS · no valid recent water-temperature values';$('contrast').textContent='—';throw Error('USGS returned no valid recent water-temperature observations; sentinel and implausible values were rejected')}const avg=current.reduce((sum,x)=>sum+x.c,0)/current.length,lo=Math.min(...current.map(x=>x.f)),hi=Math.max(...current.map(x=>x.f));$('waterTemp').textContent=f(avg*9/5+32)+' °F';$('waterTime').textContent='USGS mean · '+current.length+'/'+sites.length+' sites · range '+f(lo)+'–'+f(hi)+' °F';return{f:avg*9/5+32,readings:current}}catch(e){console.warn('USGS water temperatures:',e);if($('usgsStationRows')&&$('usgsStationRows').textContent.includes('Waiting'))$('usgsStationRows').innerHTML='<tr><td colspan="4" class="sub">USGS temperature service error: '+e.message+'</td></tr>';markHealth('USGS water temperature','Unavailable: '+e.message,null,false);return null}}
 let rapForecastArchive=null;
