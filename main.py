@@ -2568,12 +2568,15 @@ def fetch_bufkit_payload(model, site):
         return model, site, None, str(exc)
 
 bufkit_payloads = {}
+bufkit_status_counts = {}
 bufkit_jobs = [(model, site) for model in MODELS for site in sites]
 print(f"Checking {len(bufkit_jobs)} BUFKIT model/site files (8 concurrent workers)...", flush=True)
 with ThreadPoolExecutor(max_workers=8) as executor:
     for model, site, payload, status in executor.map(
         lambda item: fetch_bufkit_payload(*item), bufkit_jobs
     ):
+        status_label = status.split(" (", 1)[0] if status else "failed"
+        bufkit_status_counts[status_label] = bufkit_status_counts.get(status_label, 0) + 1
         if payload is None:
             print(f"  WARNING: {model.upper()} {site.upper()} fetch failed: {status}", flush=True)
         else:
@@ -2583,12 +2586,8 @@ with ThreadPoolExecutor(max_workers=8) as executor:
 with BUFKIT_MANIFEST_PATH.open("w", encoding="utf-8") as handle:
     json.dump(bufkit_cache_manifest, handle, indent=2, sort_keys=True)
 
-unchanged_count = sum(
-    1 for value in bufkit_cache_manifest.values()
-    if value.get("checked_utc", "").startswith(datetime.now(timezone.utc).date().isoformat())
-)
 print(f"BUFKIT retrieval complete: {len(bufkit_payloads)}/{len(bufkit_jobs)} files available; "
-      f"cache metadata saved to {BUFKIT_MANIFEST_PATH}.", flush=True)
+      f"status counts={bufkit_status_counts}; cache metadata saved to {BUFKIT_MANIFEST_PATH}.", flush=True)
 
 all_forecast_results = []
 all_current_results  = []
