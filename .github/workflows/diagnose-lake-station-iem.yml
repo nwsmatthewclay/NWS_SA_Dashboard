@@ -1,0 +1,60 @@
+name: Diagnose Lake Station IEM Feed
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Query the three lake stations directly
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          import urllib.error
+
+          stations = {
+              "UVM02": "Colchester Reef",
+              "UVM01": "Burton Island",
+              "UVM03": "Diamond Island",
+          }
+          base = "https://iem.weather.im/json/current.py"
+
+          for station, name in stations.items():
+              url = f"{base}?station={station}&network=VTWAC"
+              print(f"\n===== {name} ({station}/VTWAC) =====")
+              request = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "NWS-BTV-Lake-Observations-Diagnostic/1.0",
+                           "Accept": "application/json"}
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=25) as response:
+                      body = response.read().decode("utf-8", errors="replace")
+                      print("HTTP:", response.status)
+                      print("Content-Type:", response.headers.get("Content-Type"))
+                      payload = json.loads(body)
+                      print("Top-level keys:", list(payload.keys()))
+                      observation = payload.get("last_ob")
+                      if not observation:
+                          print("last_ob: MISSING")
+                          print("Response preview:", body[:1200])
+                          continue
+                      print("Observation keys:", list(observation.keys()))
+                      for key in ("utc_valid", "valid", "tmpf", "dwpf",
+                                  "windspeed[kt]", "winddirection[deg]",
+                                  "windgust[kt]"):
+                          if key in observation:
+                              print(f"{key}: {observation[key]}")
+                      print("Raw last_ob:", json.dumps(observation, ensure_ascii=False))
+              except urllib.error.HTTPError as exc:
+                  print("HTTP ERROR:", exc.code, exc.reason)
+                  print(exc.read().decode("utf-8", errors="replace")[:1200])
+              except Exception as exc:
+                  print("REQUEST ERROR:", type(exc).__name__, str(exc))
+          PY
