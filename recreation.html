@@ -289,6 +289,222 @@
       padding: 12px 28px; font-size: 13px; font-family: monospace;
     }
   </style>
+  <style id="modern-recreation-theme">
+    /* Modern coastal refresh. The three-column geometry and generated GLWU
+       images remain unchanged so main.py does not need a visual rewrite. */
+    :root {
+      --navy: #12344b;
+      --navy-dark: #102b40;
+      --blue: #176b9a;
+      --purple: #6b63a8;
+      --green: #23845b;
+      --red: #c65348;
+      --orange: #bd791f;
+      --gray-bg: #edf3f7;
+      --card-bg: #ffffff;
+      --border: #d7e2ea;
+      --text-dim: #657989;
+    }
+    body { background: #edf3f7; color: #17364b; }
+    .header {
+      padding: 9px 24px;
+      background: linear-gradient(100deg,#e7f1f7 0%,#f7fafc 62%,#e5f0f6 100%);
+      border-bottom: 1px solid #d2e0e9;
+      box-shadow: 0 2px 10px rgba(25,61,84,.06);
+    }
+    .title h1 { color:#12344b; letter-spacing:.55px; }
+    .title p { color:#60798a; }
+    .header-right { color:#31576f; }
+    .info-btn { border-color:#7d9caf; color:#31576f; }
+    .info-btn:hover { background:#176b9a; border-color:#176b9a; }
+    .main-content { gap:14px; padding:8px 20px; }
+    .gauge-col-all { gap:12px; }
+    .center-map-wrap img,.wave-graphs-col img {
+      border:1px solid #d6e1e9;
+      border-radius:12px;
+      box-shadow:0 5px 18px rgba(23,54,75,.07);
+      background:#fff;
+    }
+    .gauge-card.station-card {
+      position:relative;
+      overflow:hidden;
+      min-height:0;
+      padding:15px 14px 11px;
+      border:1px solid #d9e5ec;
+      border-left:4px solid var(--station-accent,#8ba5b5);
+      border-radius:13px;
+      background:linear-gradient(155deg,#ffffff 0%,#f8fbfd 100%);
+      box-shadow:0 3px 12px rgba(24,58,80,.065);
+      text-align:left;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      gap:7px;
+      transition:transform .18s ease,box-shadow .18s ease;
+    }
+    .gauge-card.station-card:hover {
+      transform:translateY(-2px);
+      box-shadow:0 8px 20px rgba(24,58,80,.12);
+    }
+    .station-heading {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      padding-bottom:7px;
+      border-bottom:1px solid #e4edf2;
+    }
+    .station-heading h3 {
+      margin:0;
+      color:#17394f;
+      font-size:18px;
+      line-height:1.15;
+      font-weight:800;
+      letter-spacing:-.25px;
+    }
+    .station-kicker {
+      margin-top:4px;
+      color:#648195;
+      font-size:10px;
+      font-weight:800;
+      letter-spacing:1px;
+    }
+    .station-status {
+      display:inline-flex;
+      align-items:center;
+      gap:5px;
+      flex-shrink:0;
+      border-radius:999px;
+      padding:5px 8px;
+      font-size:9px;
+      line-height:1;
+      font-weight:850;
+      letter-spacing:.55px;
+    }
+    .live-status { color:#16734e; background:#e4f5ec; }
+    .live-dot { width:6px;height:6px;border-radius:50%;background:#20a66b;box-shadow:0 0 0 3px rgba(32,166,107,.12); }
+    .stale-status { color:#a45b17;background:#fff1dc; }
+    .station-wind-layout {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(95px,.82fr);
+      align-items:center;
+      gap:4px;
+      min-height:118px;
+    }
+    .station-barb { min-width:0; display:flex; align-items:center; justify-content:center; }
+    .gauge-card.station-card svg.wind-barb-svg {
+      display:block;
+      width:min(100%,190px);
+      height:116px;
+      flex:0 0 116px;
+      margin:0 auto;
+    }
+    .station-wind-data { text-align:left; min-width:0; }
+    .station-direction { color:#17394f;font-size:26px;font-weight:850;line-height:1;letter-spacing:-.8px; }
+    .station-wind-label { color:#8194a1;font-size:8px;font-weight:800;letter-spacing:.8px;margin-top:4px; }
+    .station-wind-speed { color:#176b9a;font-size:27px;font-weight:850;line-height:1.05;margin-top:8px; }
+    .station-wind-speed span { font-size:13px;font-weight:750; }
+    .station-gust { margin-top:7px;color:#718594;font-size:10px;font-weight:750;letter-spacing:.35px; }
+    .station-gust b { color:#c65348;font-size:14px; }
+    .station-wind-code {
+      text-align:center;
+      padding:6px 8px;
+      border-radius:7px;
+      background:#edf4f8;
+      color:#294a60;
+      font-family:'Courier New',Courier,monospace;
+      font-size:14px;
+      font-weight:800;
+      letter-spacing:.2px;
+    }
+    .station-wind-code .metar-gust { color:#c65348; }
+    .station-thermal-row {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:8px;
+      margin-top:1px;
+    }
+    .station-thermal {
+      display:flex;
+      align-items:center;
+      gap:8px;
+      min-width:0;
+      padding:8px 9px;
+      border:1px solid #e0eaf0;
+      border-radius:9px;
+      background:#fff;
+    }
+    .thermal-icon { font-size:17px; flex-shrink:0; }
+    .station-thermal b { display:block;color:#176b9a;font-size:21px;line-height:1.05;font-weight:850;white-space:nowrap; }
+    .station-thermal small { display:block;color:#8295a2;font-size:8px;font-weight:850;letter-spacing:.7px;margin-top:4px; }
+    .station-water-row {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:6px;
+      padding:7px 9px;
+      border-radius:8px;
+      background:#eaf5f9;
+      color:#587587;
+      font-size:12px;
+    }
+    .station-water-row b { color:#176b9a;font-size:14px; }
+    .water-icon { font-size:14px; }
+    .water-separator { color:#9bb0bd; }
+    .station-footer {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:5px;
+      padding-top:6px;
+      border-top:1px solid #e6edf2;
+      color:#82939e;
+      font-size:9px;
+      line-height:1.2;
+    }
+    .station-footer span:first-child { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .station-footer span:last-child { white-space:nowrap; }
+    .gauge-card.station-card .gust-only-note {
+      color:#9b6a2b;font-size:9px;text-align:center;margin:0;
+    }
+    .gauge-card.station-card.is-stale {
+      background:linear-gradient(155deg,#fffdf8 0%,#fff9ed 100%);
+      border-color:#ead9b9;
+      border-left-color:#bd791f;
+    }
+    .gauge-card.station-card.seasonal-card {
+      justify-content:center;
+      text-align:center;
+      --station-accent:#328bb5;
+    }
+    .seasonal-card .station-heading { text-align:left; }
+    .seasonal-status { color:#276d91;background:#e6f3f8; }
+    .gauge-card.station-card .seasonal-notice {
+      margin:10px 0 0;
+      padding:18px 14px;
+      border:1px solid #d4e7ef;
+      border-radius:11px;
+      background:linear-gradient(145deg,#f4fafc,#eaf5f9);
+      color:#294d62;
+      font-size:13px;
+      line-height:1.5;
+    }
+    .seasonal-card .seasonal-icon { font-size:32px;margin-bottom:9px; }
+    .loading-title { color:#17394f; }
+    .loading-spinner { border-top-color:#2187ad; }
+    .footer { background:#12344b; }
+    @media (max-width:1300px) {
+      .gauge-card.station-card { min-height:300px; }
+    }
+    @media (max-width:700px) {
+      .header { padding:8px 12px; }
+      .header-right { font-size:10px; }
+      .main-content { padding:8px 10px; }
+      .station-heading h3 { font-size:16px; }
+      .station-thermal b { font-size:19px; }
+    }
+  </style>
+
 </head>
 <body>
 
@@ -1792,60 +2008,81 @@ function renderGaugeLoading() {
 
 function buildGaugeCard(station) {
   var card = document.createElement('div');
-  card.className = 'gauge-card' + (station.stale || station.id === 'valcour_buoy' ? ' is-stale' : '');
+  card.className = 'gauge-card station-card' + (station.stale ? ' is-stale' : '');
 
   if (station.id === 'valcour_buoy') {
-    card.className = 'gauge-card seasonal-card';
+    card.className = 'gauge-card station-card seasonal-card';
     card.innerHTML =
-      '<h3>Valcour Island</h3>' +
-      '<div class="region ' + station.regionColor + '">' + station.region + '</div>' +
+      '<div class="station-heading">' +
+        '<div><h3>Valcour Island</h3><div class="station-kicker">LAKE CHAMPLAIN</div></div>' +
+        '<span class="station-status seasonal-status">SEASONAL</span>' +
+      '</div>' +
       '<div class="seasonal-notice">' +
         '<div class="seasonal-icon">&#128167;</div>' +
         '<div>The buoy has been removed for the season. Observations will return in spring 2027</div>' +
       '</div>';
     return card;
   }
-  // Left border matches the barb's own severity color exactly (same function,
-  // same thresholds) — lets severity read at a glance without even looking
-  // at the barb itself.
+
+  // Preserve the existing station severity thresholds and data-source logic.
   var severityBasis = station.sustained != null ? station.sustained : station.gust;
-  card.style.borderLeft = '4px solid ' + windSpeedColor_(severityBasis, station.region !== 'Lake Champlain');
-  var staleBadge = station.stale
-    ? '<div class="stale-badge">&#9888; STALE &middot; ' + station.staleAge + ' old</div>'
-    : '';
+  var severityColor = windSpeedColor_(severityBasis, station.region !== 'Lake Champlain');
+  card.style.setProperty('--station-accent', severityColor);
+
+  var status = station.stale
+    ? '<span class="station-status stale-status">&#9888; STALE · ' + station.staleAge + '</span>'
+    : '<span class="station-status live-status"><span class="live-dot"></span> LIVE</span>';
   var gustOnlyNote = station.gustOnly
-    ? '<div class="gust-only-note">This station reports gust only — no sustained wind speed</div>'
+    ? '<div class="gust-only-note">Gust observations only · sustained wind unavailable</div>'
     : '';
   var sustainedAsOfNote = station.sustainedAsOf
-    ? '<div class="gust-only-note">Sustained as of ' + station.sustainedAsOf + '</div>'
+    ? '<div class="gust-only-note">Sustained wind as of ' + station.sustainedAsOf + '</div>'
     : '';
-  // Combined onto one line when both exist (previously two separate rows) —
-  // Valcour Buoy is the only station with both, and the extra row was making
-  // its card need more total content height than others, which under
-  // flexbox's default shrink behavior compressed its wind barb smaller than
-  // every other card's (see .gauge-card svg flex-shrink:0 fix below too).
+
+  var windReadout = metarLineHTML(station.sustained, station.directionDeg, station.gust);
+  var temperature = station.temp == null ? '--' : Math.round(station.temp);
+  var feelsLike = station.feelsLike == null ? '--' : Math.round(station.feelsLike);
+  var thermalLabel = station.tempLabel || 'Feels like';
+
   var waterWaveRow = '';
   if (station.waterTemp != null && station.waveHeightFt != null) {
-    waterWaveRow = '<div class="water-row">&#127754; Water <span class="water-temp">' + fmtVal(station.waterTemp) + '&deg;F</span>' +
-      ' &nbsp;&#127754; Waves <span class="wave-height">' + fmtVal(station.waveHeightFt) + ' ft</span></div>';
+    waterWaveRow = '<div class="station-water-row"><span class="water-icon">&#127754;</span><span>Water <b>' +
+      fmtVal(station.waterTemp) + '°F</b></span><span class="water-separator">·</span><span>Waves <b>' +
+      fmtVal(station.waveHeightFt) + ' ft</b></span></div>';
   } else if (station.waterTemp != null) {
-    waterWaveRow = '<div class="water-row">&#127754; Water <span class="water-temp">' + fmtVal(station.waterTemp) + '&deg;F</span></div>';
+    waterWaveRow = '<div class="station-water-row"><span class="water-icon">&#127754;</span><span>Water <b>' +
+      fmtVal(station.waterTemp) + '°F</b></span></div>';
   } else if (station.waveHeightFt != null) {
-    waterWaveRow = '<div class="wave-row">&#127754; Waves <span class="wave-height">' + fmtVal(station.waveHeightFt) + ' ft</span></div>';
+    waterWaveRow = '<div class="station-water-row"><span class="water-icon">&#127754;</span><span>Waves <b>' +
+      fmtVal(station.waveHeightFt) + ' ft</b></span></div>';
   }
+
   card.innerHTML =
-    '<h3>' + station.name + '</h3>' +
-    '<div class="region ' + station.regionColor + '">' + station.region + '</div>' +
-    staleBadge +
-    windBarbSVG(station.sustained, station.directionDeg, station.gust, station.region !== 'Lake Champlain') +
-    '<div class="metar-line">' + metarLineHTML(station.sustained, station.directionDeg, station.gust) + '</div>' +
-    gustOnlyNote +
-    sustainedAsOfNote +
-    '<div class="temp-row">&#127777;&#65039; <span class="temp">' + (station.temp == null ? '--' : Math.round(station.temp)) + '&deg;F</span>' +
-    '<span class="feels">' + station.tempLabel + ' ' + (station.feelsLike == null ? '--' : Math.round(station.feelsLike)) + '&deg;F</span></div>' +
+    '<div class="station-heading">' +
+      '<div><h3>' + station.name + '</h3><div class="station-kicker">LAKE CHAMPLAIN</div></div>' +
+      status +
+    '</div>' +
+    '<div class="station-wind-layout">' +
+      '<div class="station-barb">' +
+        windBarbSVG(station.sustained, station.directionDeg, station.gust, station.region !== 'Lake Champlain') +
+      '</div>' +
+      '<div class="station-wind-data">' +
+        '<div class="station-direction">' + (station.directionDeg == null ? '---' : Math.round(station.directionDeg) + '°') + '</div>' +
+        '<div class="station-wind-label">WIND DIRECTION</div>' +
+        '<div class="station-wind-speed">' + (station.sustained == null ? '--' : Math.round(station.sustained * 0.868976)) +
+          '<span> kt</span></div>' +
+        '<div class="station-wind-label">SUSTAINED</div>' +
+        '<div class="station-gust">GUST <b>' + (station.gust == null ? '--' : Math.round(station.gust * 0.868976)) + ' kt</b></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="station-wind-code">' + windReadout + '</div>' +
+    gustOnlyNote + sustainedAsOfNote +
+    '<div class="station-thermal-row">' +
+      '<div class="station-thermal"><span class="thermal-icon">&#127777;&#65039;</span><div><b>' + temperature + '°F</b><small>AIR TEMP</small></div></div>' +
+      '<div class="station-thermal feels-thermal"><span class="thermal-icon">&#10052;</span><div><b>' + feelsLike + '°F</b><small>' + thermalLabel.toUpperCase() + '</small></div></div>' +
+    '</div>' +
     waterWaveRow +
-    '<div class="updated-row">Updated: ' + station.updated +
-    (station.dataSource ? ' &middot; ' + station.dataSource : '') + '</div>';
+    '<div class="station-footer"><span>' + (station.dataSource || 'Lake station observation') + '</span><span>Updated ' + station.updated + '</span></div>';
   return card;
 }
 
