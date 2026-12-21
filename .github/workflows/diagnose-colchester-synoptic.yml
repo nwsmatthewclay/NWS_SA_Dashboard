@@ -1,0 +1,113 @@
+name: Diagnose Colchester Reef Synoptic Data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Synoptic stations near Colchester Reef
+        env:
+          SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_API_KEY || secrets.SYNOPTIC_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, math, os, sys, urllib.parse, urllib.request
+          from datetime import datetime, timezone
+
+          token = os.environ.get("SYNOPTIC_TOKEN", "").strip()
+          if not token:
+              print("ERROR: No Synoptic token found. Expected repository secret SYNOPTIC_API_KEY or SYNOPTIC_TOKEN.")
+              sys.exit(1)
+
+          base = "https://api.synopticdata.com/v2/stations/"
+          def get_json(endpoint, params):
+              params = dict(params)
+              params["token"] = token
+              url = base + endpoint + "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, headers={"User-Agent": "NWS-BTV-Colchester-Reef-Diagnostic/1.0"})
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.loads(response.read().decode("utf-8"))
+
+          lat0, lon0 = 44.548, -73.340
+          try:
+              metadata = get_json("metadata", {
+                  "radius": f"{lat0},{lon0},10",
+                  "limit": 100,
+                  "complete": 1
+              })
+          except Exception as exc:
+              print(f"METADATA REQUEST FAILED: {type(exc).__name__}: {exc}")
+              sys.exit(2)
+
+          summary = metadata.get("SUMMARY", {})
+          stations = metadata.get("STATION", []) or []
+          print("METADATA SUMMARY:")
+          print(json.dumps(summary, indent=2))
+          print(f"STATIONS RETURNED: {len(stations)}")
+
+          def distance_km(lat, lon):
+              p1, p2 = math.radians(lat0), math.radians(float(lat))
+              dp = math.radians(float(lat) - lat0)
+              dl = math.radians(float(lon) - lon0)
+              a = math.sin(dp/2)**2 + math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
+              return 6371 * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+
+          candidates = []
+          for station in stations:
+              try:
+                  lat, lon = float(station.get("LATITUDE")), float(station.get("LONGITUDE"))
+                  dist = distance_km(lat, lon)
+              except (TypeError, ValueError):
+                  continue
+              station["_DIST_KM"] = round(dist, 2)
+              candidates.append(station)
+          candidates.sort(key=lambda x: x["_DIST_KM"])
+
+          print("NEAREST STATIONS (up to 20):")
+          for station in candidates[:20]:
+              print(json.dumps({
+                  "STID": station.get("STID"),
+                  "NAME": station.get("NAME"),
+                  "MNET_ID": station.get("MNET_ID"),
+                  "LATITUDE": station.get("LATITUDE"),
+                  "LONGITUDE": station.get("LONGITUDE"),
+                  "DISTANCE_KM": station.get("_DIST_KM"),
+                  "ELEVATION": station.get("ELEVATION"),
+                  "STATUS": station.get("STATUS"),
+                  "PERIOD_OF_RECORD": station.get("PERIOD_OF_RECORD"),
+                  "SENSOR_VARIABLES": station.get("SENSOR_VARIABLES")
+              }, separators=(",", ":")))
+
+          selected = candidates[:12]
+          stids = [s.get("STID") for s in selected if s.get("STID")]
+          if not stids:
+              print("No nearby stations returned by Synoptic.")
+              sys.exit(0)
+
+          try:
+              latest = get_json("latest", {
+                  "stid": ",".join(stids),
+                  "vars": "wind_speed,wind_direction,wind_gust",
+                  "obtimezone": "utc",
+                  "qc": "on"
+              })
+          except Exception as exc:
+              print(f"LATEST OBSERVATION REQUEST FAILED: {type(exc).__name__}: {exc}")
+              sys.exit(3)
+
+          print("LATEST OBSERVATIONS:")
+          for station in latest.get("STATION", []) or []:
+              obs = station.get("OBSERVATIONS", {}) or {}
+              print(json.dumps({
+                  "STID": station.get("STID"),
+                  "NAME": station.get("NAME"),
+                  "LATITUDE": station.get("LATITUDE"),
+                  "LONGITUDE": station.get("LONGITUDE"),
+                  "OBSERVATIONS": obs
+              }, separators=(",", ":")))
+          print("DIAGNOSTIC COMPLETED AT " + datetime.now(timezone.utc).isoformat())
+          PY
