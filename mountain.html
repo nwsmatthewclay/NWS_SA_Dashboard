@@ -1016,6 +1016,377 @@ body {
   }
 }
 
+
+/* =====================================================================
+   MOUNTAIN WORKSTATION REFRESH
+   Alpine Technical palette + sharper component system.
+   CSS only: keep all observation retrieval, diagnostics, thresholds,
+   refresh intervals, and generated imagery unchanged.
+   ===================================================================== */
+:root {
+  --navy: #172F4D;
+  --navy-light: #315779;
+  --page-bg: #F2F5F8;
+  --card-bg: #FFFFFF;
+  --card-border: #D5DFE9;
+  --ink: #233A52;
+  --muted: #758CA5;
+  --blue: #315779;
+  --sidebar-card-bg: #FFFFFF;
+  --snow-card-from: #172F4D;
+  --snow-card-to: #27496D;
+  --froude-card-from: #315779;
+  --froude-card-to: #172F4D;
+  --live-green: #2F9E6E;
+  --bg-image: none;
+}
+
+html, body {
+  background: #F2F5F8;
+  color: #233A52;
+}
+
+body {
+  background: linear-gradient(180deg, #F2F5F8 0%, #EAF0F5 100%);
+}
+
+.navbar {
+  flex: 0 0 48px;
+  padding: 0 20px;
+  background: #172F4D;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(23, 47, 77, .14);
+}
+.navbar .brand { gap: 11px; }
+.navbar .brand-icon {
+  width: 31px;
+  height: 31px;
+  border-radius: 6px;
+  background: #315779;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.navbar h1 {
+  color: #FFFFFF;
+  font-size: 15px;
+  letter-spacing: .045em;
+}
+.navbar .subtitle { color: #C7D4E1; }
+.navbar .live { color: #E5EDF5; }
+.navbar .clock { color: #F7EFD6; font-size: 13px; }
+.navbar .clock svg { stroke: #D8E3EE; }
+
+.main {
+  padding: 9px 14px;
+  gap: 10px;
+}
+.left-column, .right-column { gap: 10px; }
+
+.card {
+  background: #FFFFFF;
+  border: 1px solid #D5DFE9;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(31, 59, 86, .055);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.sounding-panel {
+  background: #FFFFFF;
+  border: 1px solid #D5DFE9;
+  border-radius: 7px;
+  padding: 11px;
+  box-shadow: 0 2px 10px rgba(31, 59, 86, .06);
+}
+.sounding-panel img { border-radius: 3px; }
+
+.sidebar {
+  padding: 9px;
+  gap: 7px;
+  background: #E9EFF5;
+  border: 1px solid #D5DFE9;
+  border-radius: 7px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.sidebar::before {
+  opacity: .025;
+  background-color: #315779;
+}
+.mountain-table-wrap { gap: 7px; }
+
+/* One restrained station identity system. The left stripe and mountain art
+   are intentionally quieter than the observed temperature/wind values.
+   Wind alert classes below still override the stripe with their alert color. */
+.summit-card[data-station] {
+  --mtn-accent: #315779;
+  --mtn-accent-bg: #E5ECF3;
+}
+.station-cell {
+  background: #FFFFFF;
+  border: 1px solid #D5DFE9;
+  border-left: 4px solid #7CA3D2;
+  border-radius: 7px;
+  box-shadow: 0 2px 7px rgba(31, 59, 86, .055);
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.card-illustration {
+  flex-basis: 15%;
+  min-width: 62px;
+  background: linear-gradient(180deg, #E5ECF3 0%, #F7EFD6 100%);
+}
+.mountain-art .layer-back { fill: #758CA5; opacity: .55; }
+.mountain-art .layer-front { fill: #315779; opacity: .78; }
+.mountain-art .layer-snow { fill: #F7EFD6; opacity: 1; }
+.mountain-art .layer-tree { fill: #172F4D; opacity: .62; }
+
+.elevation-badge {
+  top: 7px;
+  left: 7px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(247,239,214,.97);
+  color: #274563;
+  box-shadow: 0 1px 3px rgba(23,47,77,.10);
+}
+.elevation-badge svg { stroke: #315779; }
+
+.card-body { gap: 7px; padding: 9px 13px; }
+.station-name {
+  color: #172F4D;
+  font-size: 18px;
+  letter-spacing: 0;
+}
+.temp-block {
+  padding-right: 12px;
+  margin-right: 8px;
+  border-right-color: #D5DFE9;
+}
+.stat-temp {
+  color: #274D83;
+  font-size: 31px;
+}
+.stat-col { gap: 5px; }
+.stat-col .stat-label {
+  color: #758CA5;
+  font-size: 9px;
+  letter-spacing: .055em;
+}
+.stat-col .stat-value {
+  color: #233A52;
+  font-size: 16px;
+}
+.mini-icon { stroke: #56729A; }
+.stat-cell.stale-field,
+.stat-value.stale-field { filter: grayscale(.75); opacity: .48; }
+
+/* Preserve threshold-driven green/yellow/orange/red/purple wind alerts. */
+.summit-card.wind-calm .station-cell { border-left-color: #2F9E44; }
+
+/* Cleaner threshold legend; the alert colors themselves remain unchanged. */
+.wind-legend {
+  gap: 14px;
+  padding-top: 3px;
+}
+.wind-legend .legend-item {
+  color: #526A82;
+  font-size: 10px;
+}
+.wind-legend .legend-dot { width: 7px; height: 7px; }
+
+/* Snow depth remains the one intentionally dark feature, but loses some
+   of the layered glow/decorative effects in favor of a technical panel. */
+.snow-summary {
+  border: 1px solid #315779;
+  border-radius: 7px;
+  padding: 12px;
+  gap: 9px;
+  background: #172F4D;
+  box-shadow: 0 3px 12px rgba(23,47,77,.13);
+}
+.snow-summary::after {
+  right: -54px;
+  top: -74px;
+  width: 170px;
+  height: 170px;
+  border-color: rgba(124,163,210,.12);
+  box-shadow: 0 0 0 22px rgba(124,163,210,.035), 0 0 0 44px rgba(124,163,210,.025);
+}
+.snow-summary .snow-brand-icon {
+  border-radius: 6px;
+  color: #F7EFD6;
+  background: rgba(124,163,210,.14);
+  border-color: rgba(124,163,210,.24);
+}
+.snow-summary .eyebrow { color: #F7F9FC; }
+.snow-summary .snow-subtitle { color: #B8C9DA; }
+.snow-summary .obs-stamp {
+  border-radius: 6px;
+  border-color: rgba(124,163,210,.24);
+  background: rgba(10,27,46,.34);
+  color: #CBD8E5;
+}
+.snow-summary .obs-stamp strong { color: #FFFFFF; }
+.snow-summary .snow-hero {
+  border-radius: 7px;
+  border-color: rgba(124,163,210,.34);
+  background: #27496D;
+}
+.snow-summary .snowflake { color: #7CA3D2; }
+.snow-summary .hero-label { color: #CAD7E4; }
+.snow-summary .headline .value { color: #FFFFFF; }
+.snow-summary .unit { color: #F7EFD6; }
+.snow-summary .location { color: #C0CFDE; }
+.snow-summary .hero-status { border-left-color: rgba(255,255,255,.18); }
+.snow-summary .departure {
+  border-radius: 5px;
+  color: #DDF2E7;
+}
+.snow-summary .departure.placeholder { color: #D0DCE8; }
+.snow-summary .snow-context { color: #D4DFE9; }
+.snow-summary .comparison {
+  border-radius: 7px;
+  border-color: rgba(124,163,210,.25);
+  background: rgba(10,27,46,.27);
+}
+.snow-summary .comparison-title { color: #F7F9FC; }
+.snow-summary .comparison-note { color: #B8C9DA; }
+.snow-summary .comparison-track {
+  background: linear-gradient(90deg, #526E7C, #7CA3D2 50%, #526E7C);
+}
+.snow-summary .comparison-legend { color: #C2D0DE; }
+.snow-summary .comparison-legend strong { color: #FFFFFF; }
+.snow-summary .stats-mini { gap: 6px; }
+.snow-summary .stat-mini-col {
+  border-radius: 6px;
+  border-color: rgba(124,163,210,.20);
+  background: rgba(49,87,121,.42);
+}
+.snow-summary .stat-mini-col .metric-icon {
+  border-radius: 5px;
+  color: #BFD0E1;
+  background: rgba(124,163,210,.13);
+}
+.snow-summary .stat-mini-col:nth-child(2) .metric-icon {
+  color: #F7EFD6;
+  background: rgba(247,239,214,.10);
+}
+.snow-summary .stat-mini-col:nth-child(3) .metric-icon {
+  color: #AFC5DE;
+  background: rgba(175,197,222,.12);
+}
+.snow-summary .stat-mini-col .label,
+.snow-summary .stat-mini-col .detail { color: #B8C9DA; }
+.snow-summary .stat-mini-col .value { color: #FFFFFF; }
+.snow-summary .updated { color: #AFC1D2; }
+.snow-summary .off-season-block {
+  border-radius: 7px;
+  border-color: rgba(124,163,210,.24);
+  background: rgba(10,27,46,.24);
+}
+.snow-summary .off-season-block .snowflake-ghost { color: #7CA3D2; }
+.snow-summary .off-season-block .off-season-title { color: #F7EFD6; }
+.snow-summary .off-season-block .off-season-subtext { color: #C2D0DE; }
+
+/* Diagnostics: clean white instrument tiles. Their dynamic status classes
+   continue to control low/moderate/high colors and precipitation category. */
+.quad-stats { gap: 7px; }
+.quad-card {
+  background: #FFFFFF;
+  border: 1px solid #D5DFE9;
+  border-left: 3px solid var(--quad-accent, #758CA5);
+  border-radius: 7px;
+  padding: 9px 11px;
+  box-shadow: 0 2px 7px rgba(31,59,86,.045);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.quad-card .quad-icon {
+  width: 26px;
+  height: 26px;
+  flex-basis: 26px;
+  border-radius: 5px;
+  background: var(--quad-accent-bg, #EAF0F5);
+}
+.quad-card .eyebrow {
+  color: #657B91;
+  font-size: 9.5px;
+  letter-spacing: .055em;
+}
+.quad-card .value {
+  color: #172F4D;
+  font-size: 21px;
+}
+.quad-card .subtext { color: #758CA5; }
+.quad-card .gauge-track { background: #E5EBF1; }
+.quad-card .gauge-dot {
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(23,47,77,.18);
+}
+.quad-card .ptype-pill { border-radius: 5px; }
+
+/* Base accents use the mountain palette; semantic diagnostic states keep
+   their established green / amber / red meaning. */
+.quad-card.freezing-card {
+  --quad-accent: #56729A;
+  --quad-accent-bg: #EAF0F5;
+}
+.quad-card.wetbulb-card {
+  --quad-accent: #7CA3D2;
+  --quad-accent-bg: #EDF3F8;
+}
+.quad-card.froude-card {
+  --quad-accent: #315779;
+  --quad-accent-bg: #E8EEF4;
+}
+.quad-card.shear-card.shear-low,
+.quad-card.lapse-card.lapse-low,
+.quad-card.wave-card.wave-low,
+.quad-card.rime-card.rime-low {
+  --quad-accent: #39845F;
+  --quad-accent-bg: #E5F1EA;
+}
+.quad-card.shear-card.shear-mod,
+.quad-card.lapse-card.lapse-medium,
+.quad-card.wave-card.wave-mod,
+.quad-card.rime-card.rime-mod {
+  --quad-accent: #B68132;
+  --quad-accent-bg: #F7F0E3;
+}
+.quad-card.shear-card.shear-high,
+.quad-card.lapse-card.lapse-high,
+.quad-card.wave-card.wave-high,
+.quad-card.rime-card.rime-high {
+  --quad-accent: #C65353;
+  --quad-accent-bg: #F8E9E9;
+}
+.quad-card.ptype-card.ptype-rain {
+  --quad-accent: #39845F;
+  --quad-accent-bg: #E5F1EA;
+}
+.quad-card.ptype-card.ptype-snow {
+  --quad-accent: #567FA9;
+  --quad-accent-bg: #E7EEF5;
+}
+.quad-card.ptype-card.ptype-mix {
+  --quad-accent: #B68132;
+  --quad-accent-bg: #F7F0E3;
+}
+.quad-card.ptype-card.ptype-frz {
+  --quad-accent: #C65353;
+  --quad-accent-bg: #F8E9E9;
+}
+
+@media (max-width: 1200px) {
+  .sidebar { background: #E9EFF5; }
+  .station-cell { min-height: 105px; }
+}
+@media (max-width: 760px) {
+  .navbar { border-radius: 0; }
+  .main { padding: 8px; }
+  .station-name { font-size: 15px; }
+  .stat-temp { font-size: 25px; }
+  .stat-col .stat-value { font-size: 13px; }
+}
+
 </style>
 </head>
 <body>
