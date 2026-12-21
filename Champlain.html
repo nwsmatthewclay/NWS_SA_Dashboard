@@ -158,29 +158,53 @@ function updateThermal(water,air){if(water==null||air==null){$('contrast').textC
 function updateWind(dir,speed){if(dir==null)return;const a=((Number(dir)%360)+360)%360;const delta=Math.min(a,360-a,Math.abs(a-180));const align=Math.max(0,Math.cos(Math.min(delta,90)*Math.PI/180))*100;$('fetchBar').style.width=align+'%';$('fetchTag').textContent=align>75?'Along-axis flow':align>40?'Oblique flow':'Cross-lake flow';$('fetchText').textContent='Wind direction '+Math.round(a)+'°; '+(speed!=null?f(speed)+' mph. ':'')+'The lake is oriented approximately north–south. This is a simple directional proxy, not a gridded fetch calculation.';setRiskCard('windCard',speed>=25?'red':speed>=15?'orange':speed>=7?'yellow':'green')}
 function parseCSVLine(line){const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
 async function getColchesterWind(){
- try{
-  const url='https://mesonet.agron.iastate.edu/json/current.py?station=UVM02&network=VTWAC';
-  const response=await fetch(url,{cache:'no-store'});
-  if(!response.ok)throw Error('IEM HTTP '+response.status);
-  const payload=await response.json(),ob=payload.last_ob||{};
-  const kt=ob['windspeed[kt]']!=null?Number(ob['windspeed[kt]']):NaN;
-  const dir=ob['winddirection[deg]']!=null?Number(ob['winddirection[deg]']):NaN;
-  const stamp=ob.utc_valid||null;
-  const age=stamp?(Date.now()-new Date(stamp).getTime())/60000:Infinity;
-  if(!Number.isFinite(kt)||kt<0||kt>100||!stamp||!Number.isFinite(age)||age< -10||age>90)throw Error('No valid, fresh UVM02 wind observation');
-  const mph=kt*1.15078;
+ const asNum=v=>{if(v==null||v===''||String(v).toUpperCase()==='M')return NaN;const n=Number(v);return Number.isFinite(n)?n:NaN};
+ const freshStamp=stamp=>{const age=stamp?(Date.now()-new Date(stamp).getTime())/60000:Infinity;return Number.isFinite(age)&&age>=-10&&age<=90};
+ const speedToMph=(value,unit)=>{
+  const n=asNum(value);if(!Number.isFinite(n)||n<0||n>100)return null;
+  const u=String(unit||'').toLowerCase();
+  if(u.includes('knot')||u==='kt'||u==='knots')return n*1.15078;
+  if(u.includes('m/s')||u.includes('m_s-1')||u.includes('m.s-1'))return n*2.23694;
+  if(u.includes('km/h')||u.includes('km_h-1'))return n*0.621371;
+  if(u.includes('mph')||u.includes('mi/h'))return n;
+  return null;
+ };
+ const render=(mph,dir,stamp,source)=>{
+  if(mph==null||!freshStamp(stamp))throw Error('Colchester wind missing or stale');
   $('wind').textContent=f(mph)+' mph';
-  $('windDetail').textContent=(Number.isFinite(dir)?'from '+Math.round(dir)+'° · ':'')+'Colchester Reef · IEM · '+fmtTime(stamp);
+  $('windDetail').textContent=(Number.isFinite(dir)?'from '+Math.round(dir)+'° · ':'')+'Colchester Reef · '+source+' · '+fmtTime(stamp);
   updateWind(Number.isFinite(dir)?dir:null,mph);
   markHealth('Colchester Reef observed wind',f(mph)+' mph'+(Number.isFinite(dir)?' · '+Math.round(dir)+'°':''),stamp,true);
-  return{speedMph:mph,dir:Number.isFinite(dir)?dir:null,stamp};
- }catch(e){
-  console.warn('Colchester Reef IEM wind:',e);
-  $('wind').textContent='—';
-  $('windDetail').textContent='Colchester Reef · '+(e.message||'unavailable');
-  markHealth('Colchester Reef observed wind','Unavailable: '+(e.message||'IEM error'),null,false);
-  return null;
- }
+  return{speedMph:mph,dir:Number.isFinite(dir)?dir:null,stamp,source};
+ };
+ const errors=[];
+ // The WRH time-series station is also exposed through the NWS observations API.
+ // Read the unitCode rather than assuming a fixed wind-speed unit.
+ try{
+  const response=await fetch('https://api.weather.gov/stations/UVM02/observations/latest',{headers:{Accept:'application/geo+json'},cache:'no-store'});
+  if(!response.ok)throw Error('NWS API HTTP '+response.status);
+  const p=(await response.json()).properties||{};
+  const stamp=p.timestamp;
+  const mph=p.windSpeed?speedToMph(p.windSpeed.value,p.windSpeed.unitCode):null;
+  const dir=p.windDirection?asNum(p.windDirection.value):NaN;
+  if(mph==null)throw Error('NWS UVM02 has no usable wind speed or unsupported unit '+(p.windSpeed&&p.windSpeed.unitCode));
+  return render(mph,dir,stamp,'NWS API');
+ }catch(e){errors.push('NWS: '+e.message);console.warn('NWS UVM02 wind attempt:',e)}
+ // IEM legacy current endpoint: windspeed[kt] is explicitly knots.
+ try{
+  const url='https://mesonet.agron.iastate.edu/json/current.py?station=UVM02&network=VTWAC';
+  const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+  if(!response.ok)throw Error('IEM HTTP '+response.status);
+  const payload=await response.json(),ob=payload.last_ob||{};
+  const kt=asNum(ob['windspeed[kt]']),dir=asNum(ob['winddirection[deg]']),stamp=ob.utc_valid||null;
+  if(!Number.isFinite(kt))throw Error('IEM current response has no windspeed[kt]');
+  return render(kt*1.15078,dir,stamp,'IEM VTWAC');
+ }catch(e){errors.push('IEM: '+e.message);console.warn('IEM UVM02 wind attempt:',e)}
+ const message=errors.join(' | ');
+ $('wind').textContent='—';
+ $('windDetail').textContent='Colchester Reef unavailable · '+message;
+ markHealth('Colchester Reef observed wind','Unavailable: '+message,null,false);
+ return null;
 }
 async function getValcour(){
  try{
