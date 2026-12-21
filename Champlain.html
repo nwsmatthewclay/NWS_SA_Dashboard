@@ -100,7 +100,7 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
    <div class="pad">
     <div class="kpis">
      <div class="metric risk-green" id="waterCard"><div class="label">Lake water</div><div class="value cyan" id="waterTemp">—</div><div class="detail" id="waterTime">USGS / buoy</div></div>
-     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">Valcour / nearby obs</div></div>
+     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air · Colchester Reef</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">UVM02 · IEM primary / NWS backup</div></div>
      <div class="metric risk-green" id="contrastCard"><div class="label">Water − air</div><div class="value gold" id="contrast">—</div><div class="detail">Surface thermal contrast</div></div>
      <div class="metric risk-green" id="windCard"><div class="label">Observed wind</div><div class="value green" id="wind">—</div><div class="detail" id="windDetail">Speed / direction</div></div>
     </div>
@@ -187,7 +187,7 @@ async function getLakeAirObs(){
   let nws=null,iem=null;
   if(nwsResp.ok){const p=(await nwsResp.json()).properties||{};nws=candidate('NWS API',p.temperature&&p.temperature.value!=null?Number(p.temperature.value)*9/5+32:NaN,p.timestamp,p.windSpeed&&p.windSpeed.value!=null?Number(p.windSpeed.value)*2.23694:NaN,p.windDirection&&p.windDirection.value!=null?Number(p.windDirection.value):NaN)}
   if(iemResp.ok){const ob=(await iemResp.json()).last_ob;if(ob)iem=candidate('IEM',ob['airtemp[F]']!=null?Number(ob['airtemp[F]']):NaN,ob.utc_valid,ob['windspeed[kt]']!=null?Number(ob['windspeed[kt]'])*1.15078:NaN,ob['winddirection[deg]']!=null?Number(ob['winddirection[deg]']):NaN)}
-  const obs=[iem,nws].filter(Boolean).sort((x,y)=>new Date(y.stamp)-new Date(x.stamp))[0];
+  const obs=iem||nws;
   if(!obs)throw Error('No fresh, valid Colchester Reef temperature from IEM or NWS API (maximum age 3 h)');
   $('airTemp').textContent=f(obs.tempF)+' °F';$('airTime').textContent='Colchester Reef · '+obs.source+' · '+fmtTime(obs.stamp);
   if(obs.windMph!=null){$('wind').textContent=f(obs.windMph)+' mph';$('windDetail').textContent=obs.dir!=null?'from '+Math.round(obs.dir)+'° · Colchester Reef':'Colchester Reef sustained wind';updateWind(obs.dir,obs.windMph)}
