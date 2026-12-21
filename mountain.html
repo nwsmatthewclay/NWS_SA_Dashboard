@@ -1016,6 +1016,268 @@ body {
   }
 }
 
+
+/* =====================================================================
+   MOUNTAIN BLUE SUMMIT THEME
+   Palette supplied for the Mount Mansfield dashboard:
+   #56729A steel blue · #274D83 alpine blue · #14305F summit navy
+   #F7EFD6 snow cream · #7CA3D2 glacier blue
+   Data retrieval, thresholds, and diagnostic classifications are unchanged.
+   ===================================================================== */
+
+:root {
+  --navy: #14305F;
+  --navy-light: #274D83;
+  --page-bg: #EEF2F7;
+  --card-bg: #FFFFFF;
+  --card-border: #D9E2EC;
+  --ink: #203B5E;
+  --muted: #657A96;
+  --blue: #274D83;
+  --sidebar-card-bg: #F4F7FA;
+  --snow-card-from: #14305F;
+  --snow-card-to: #274D83;
+  --froude-card-from: #274D83;
+  --froude-card-to: #14305F;
+  --live-green: #2F9E6E;
+  --bg-image: none;
+}
+
+body {
+  background: linear-gradient(180deg, #E8EEF5 0%, #F5F7FA 46%, #EDF2F7 100%);
+  color: var(--ink);
+}
+
+.navbar {
+  background: linear-gradient(112deg, #14305F 0%, #274D83 62%, #56729A 100%);
+  box-shadow: 0 3px 12px rgba(20, 48, 95, .18);
+}
+.navbar .brand-icon {
+  background: rgba(124, 163, 210, .20);
+  border: 1px solid rgba(247, 239, 214, .18);
+}
+.navbar .subtitle { color: #D4E0EF; }
+.navbar .live { color: #E3ECF5; }
+.navbar .clock { color: #F7EFD6; }
+.navbar .clock svg { stroke: #F7EFD6; }
+
+.main {
+  padding: 10px 16px;
+  gap: 12px;
+}
+
+.card {
+  background: #FFFFFF;
+  border: 1px solid #D9E2EC;
+  border-radius: 13px;
+  box-shadow: 0 4px 16px rgba(20, 48, 95, .07);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.left-column, .right-column { gap: 12px; }
+
+.sounding-panel {
+  background: #FFFFFF;
+  border: 1px solid #D9E2EC;
+  box-shadow: 0 4px 18px rgba(20, 48, 95, .075);
+}
+.sounding-panel img {
+  border-radius: 7px;
+}
+
+.sidebar {
+  background: #E8EEF5;
+  border: 1px solid #D4DFEB;
+  border-radius: 14px;
+  padding: 10px;
+  gap: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.sidebar::before {
+  opacity: .035;
+  background-color: #274D83;
+}
+
+.mountain-table-wrap { gap: 9px; }
+
+.summit-card[data-station] {
+  --mtn-accent: #274D83;
+  --mtn-accent-bg: #E3EBF4;
+}
+
+.station-cell {
+  background: #FFFFFF;
+  border: 1px solid #D8E2EC;
+  border-left: 5px solid #7CA3D2;
+  border-radius: 13px;
+  box-shadow: 0 3px 12px rgba(20, 48, 95, .07);
+}
+.card-illustration {
+  background: linear-gradient(180deg, #DCE7F2 0%, #F7EFD6 100%);
+}
+.mountain-art .layer-back { fill: #56729A; opacity: .52; }
+.mountain-art .layer-front { fill: #274D83; opacity: .78; }
+.mountain-art .layer-snow { fill: #F7EFD6; opacity: 1; }
+.mountain-art .layer-tree { fill: #14305F; opacity: .72; }
+
+.elevation-badge {
+  background: rgba(247, 239, 214, .96);
+  color: #14305F;
+  box-shadow: 0 2px 5px rgba(20, 48, 95, .12);
+}
+.elevation-badge svg { stroke: #274D83; }
+
+.card-body { gap: 9px; }
+.station-name {
+  color: #14305F;
+  font-size: 19px;
+  letter-spacing: -.01em;
+}
+.temp-block { border-right-color: #DFE6EE; }
+.stat-temp { color: #274D83; font-size: 34px; }
+.stat-col .stat-label {
+  color: #657A96;
+  font-size: 9.5px;
+  letter-spacing: .055em;
+}
+.stat-col .stat-value {
+  color: #203B5E;
+  font-size: 17px;
+}
+.mini-icon { stroke: #56729A; }
+
+.quad-stats { gap: 9px; }
+.quad-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE4EC;
+  border-left: 4px solid var(--quad-accent, #56729A);
+  border-radius: 11px;
+  padding: 11px 13px;
+  box-shadow: 0 2px 9px rgba(20, 48, 95, .045);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.quad-card .quad-icon {
+  border: 1px solid rgba(39, 77, 131, .08);
+}
+.quad-card .eyebrow {
+  color: #657A96;
+  letter-spacing: .055em;
+}
+.quad-card .value { color: #14305F; }
+.quad-card .subtext { color: #657A96; }
+.quad-card .gauge-track { background: #E4EAF1; }
+.quad-card .gauge-dot {
+  border-color: #FFFFFF;
+  box-shadow: 0 1px 4px rgba(20, 48, 95, .22);
+}
+
+/* Stable, non-alert diagnostic accents use the supplied alpine blues.
+   Dynamic low/moderate/high condition classes retain their traffic-light
+   meaning and continue to be driven by the existing diagnostic code. */
+.quad-card.freezing-card {
+  --quad-accent: #56729A;
+  --quad-accent-bg: #E8EEF5;
+}
+.quad-card.wetbulb-card {
+  --quad-accent: #7CA3D2;
+  --quad-accent-bg: #EAF1F8;
+}
+.quad-card.froude-card {
+  --quad-accent: #274D83;
+  --quad-accent-bg: #E5ECF5;
+}
+
+.snow-summary {
+  border: 1px solid rgba(124, 163, 210, .42);
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(124, 163, 210, .24), transparent 46%),
+    linear-gradient(155deg, #14305F 0%, #274D83 64%, #203E6A 100%);
+  box-shadow: 0 7px 20px rgba(20, 48, 95, .16);
+}
+.snow-summary::after {
+  border-color: rgba(247, 239, 214, .13);
+  box-shadow: 0 0 0 22px rgba(247,239,214,.035), 0 0 0 46px rgba(124,163,210,.035);
+}
+.snow-summary .snow-brand-icon {
+  color: #F7EFD6;
+  background: rgba(124, 163, 210, .16);
+  border-color: rgba(247, 239, 214, .20);
+}
+.snow-summary .snow-subtitle,
+.snow-summary .hero-label,
+.snow-summary .comparison-note,
+.snow-summary .comparison-legend,
+.snow-summary .stat-mini-col .label,
+.snow-summary .stat-mini-col .detail {
+  color: #D0DDED;
+}
+.snow-summary .snow-hero {
+  border-color: rgba(124, 163, 210, .42);
+  background: linear-gradient(115deg, rgba(86, 114, 154, .42), rgba(20, 48, 95, .70));
+}
+.snow-summary .snowflake,
+.snow-summary .stat-mini-col .metric-icon {
+  color: #BFD4EA;
+}
+.snow-summary .headline .value { color: #FFFFFF; }
+.snow-summary .unit { color: #F7EFD6; }
+.snow-summary .departure {
+  color: #E4F5EB;
+}
+.snow-summary .comparison {
+  border-color: rgba(124, 163, 210, .34);
+  background: rgba(20, 48, 95, .38);
+}
+.snow-summary .comparison-track {
+  background: linear-gradient(90deg, #526E7C, #7CA3D2 50%, #526E7C);
+}
+.snow-summary .comparison-marker.normal {
+  background: #F7EFD6;
+  border-color: #274D83;
+}
+.snow-summary .comparison-marker.daily-max { background: #F7EFD6; }
+.snow-summary .comparison-marker.daily-min { background: #A4B8D0; }
+.snow-summary .legend-key.normal { background: #F7EFD6; }
+.snow-summary .legend-key.daily-max { background: #F7EFD6; }
+.snow-summary .legend-key.daily-min { background: #A4B8D0; }
+.snow-summary .stat-mini-col {
+  border-color: rgba(124, 163, 210, .24);
+  background: rgba(39, 77, 131, .44);
+}
+.snow-summary .stat-mini-col:nth-child(2) .metric-icon {
+  color: #F7EFD6;
+  background: rgba(247,239,214,.12);
+}
+.snow-summary .stat-mini-col:nth-child(3) .metric-icon {
+  color: #BFD4EA;
+  background: rgba(191,212,234,.12);
+}
+.snow-summary .updated { color: #C1D2E5; }
+.snow-summary .off-season-block {
+  border-color: rgba(247, 239, 214, .22);
+  background: rgba(20,48,95,.24);
+}
+.snow-summary .off-season-block .snowflake-ghost { color: #BFD4EA; }
+.snow-summary .off-season-block .off-season-title { color: #F7EFD6; }
+.snow-summary .off-season-block .off-season-subtext { color: #D0DDED; }
+
+.wind-legend .legend-item { color: #526984; }
+
+@media (max-width: 1200px) {
+  .sidebar {
+    background: #E8EEF5;
+  }
+  .station-cell { min-height: 112px; }
+}
+@media (max-width: 760px) {
+  .station-name { font-size: 16px; }
+  .stat-temp { font-size: 27px; }
+  .stat-col .stat-value { font-size: 14px; }
+}
+
 </style>
 </head>
 <body>
