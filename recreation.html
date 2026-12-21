@@ -745,6 +745,7 @@ async function fetchNoaaObservation_(noaaId) {
                : (p.windChill && p.windChill.value != null) ? p.windChill.value
                : (p.temperature && p.temperature.value);
     var feelsF = cToF_(feelsC);
+    if (feelsF != null && Number.isFinite(feelsF)) feelsF = Math.round(feelsF);
     var directionDeg = (p.windDirection && p.windDirection.value != null) ? p.windDirection.value : null;
 
     if (sustainedMph == null && gustMph == null && tempF == null) return null;
