@@ -9,9 +9,9 @@ permissions:
 jobs:
   diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Query the three lake stations directly
+      - name: Test IEM live JSON and observation-history endpoints
         run: |
           python - <<'PY'
           import json
@@ -23,38 +23,39 @@ jobs:
               "UVM01": "Burton Island",
               "UVM03": "Diamond Island",
           }
-          base = "https://iem.weather.im/json/current.py"
+          hosts = ["https://iem.weather.im", "https://mesonet.agron.iastate.edu"]
 
           for station, name in stations.items():
-              url = f"{base}?station={station}&network=VTWAC"
-              print(f"\n===== {name} ({station}/VTWAC) =====")
-              request = urllib.request.Request(
-                  url,
-                  headers={"User-Agent": "NWS-BTV-Lake-Observations-Diagnostic/1.0",
-                           "Accept": "application/json"}
-              )
-              try:
-                  with urllib.request.urlopen(request, timeout=25) as response:
-                      body = response.read().decode("utf-8", errors="replace")
-                      print("HTTP:", response.status)
-                      print("Content-Type:", response.headers.get("Content-Type"))
-                      payload = json.loads(body)
-                      print("Top-level keys:", list(payload.keys()))
-                      observation = payload.get("last_ob")
-                      if not observation:
-                          print("last_ob: MISSING")
-                          print("Response preview:", body[:1200])
-                          continue
-                      print("Observation keys:", list(observation.keys()))
-                      for key in ("utc_valid", "valid", "tmpf", "dwpf",
-                                  "windspeed[kt]", "winddirection[deg]",
-                                  "windgust[kt]"):
-                          if key in observation:
-                              print(f"{key}: {observation[key]}")
-                      print("Raw last_ob:", json.dumps(observation, ensure_ascii=False))
-              except urllib.error.HTTPError as exc:
-                  print("HTTP ERROR:", exc.code, exc.reason)
-                  print(exc.read().decode("utf-8", errors="replace")[:1200])
-              except Exception as exc:
-                  print("REQUEST ERROR:", type(exc).__name__, str(exc))
+              print(f"\n================ {name} ({station}/VTWAC) ================")
+              for host in hosts:
+                  for path in ("/json/current.py", "/sites/obhistory.php"):
+                      url = f"{host}{path}?station={station}&network=VTWAC"
+                      print(f"\n--- {url} ---")
+                      request = urllib.request.Request(
+                          url,
+                          headers={"User-Agent": "NWS-BTV-Lake-Observations-Diagnostic/1.0",
+                                   "Accept": "application/json,text/html,*/*"}
+                      )
+                      try:
+                          with urllib.request.urlopen(request, timeout=18) as response:
+                              body = response.read().decode("utf-8", errors="replace")
+                              print("HTTP:", response.status)
+                              print("Content-Type:", response.headers.get("Content-Type"))
+                              if "json" in (response.headers.get("Content-Type") or "").lower():
+                                  try:
+                                      payload = json.loads(body)
+                                      observation = payload.get("last_ob")
+                                      print("Top-level keys:", list(payload.keys()))
+                                      print("last_ob:", json.dumps(observation, ensure_ascii=False)[:1800])
+                                  except Exception as exc:
+                                      print("JSON parse error:", repr(exc), body[:800])
+                              else:
+                                  print("Contains station name:", name.lower() in body.lower())
+                                  print("Contains wind fields:", any(term in body.lower() for term in ("wind", "knots", "mph")))
+                                  print("HTML preview:", body[:500].replace("\n", " "))
+                      except urllib.error.HTTPError as exc:
+                          print("HTTP ERROR:", exc.code, exc.reason)
+                          print(exc.read().decode("utf-8", errors="replace")[:500])
+                      except Exception as exc:
+                          print("REQUEST ERROR:", type(exc).__name__, str(exc))
           PY
