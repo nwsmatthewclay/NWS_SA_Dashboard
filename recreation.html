@@ -662,7 +662,11 @@ async function getOneStationData_(s) {
   var noaaP = resolvedId ? fetchNoaaObservation_(resolvedId) : Promise.resolve(null);
   var iemP = s.iemNetwork ? fetchIemObservation_(resolvedId, s.iemNetwork) : Promise.resolve(null);
   var coopTempP = s.iemCoopNetwork ? fetchIemCoopObservation_(resolvedId, s.iemCoopNetwork) : Promise.resolve(null);
-  var rrsWindP = s.rrsPil ? fetchRrsWindObservation_(s.rrsPil, resolvedId) : Promise.resolve(null);
+  // Lake-station gusts are present in IEM observation-history rows (field: gust),
+  // even when current.py omits windgust[kt]. Read history for the actual UVM platform.
+  var rrsWindP = s.iemNetwork
+    ? fetchIemLakeWindObservation_(resolvedId, s.iemNetwork)
+    : (s.rrsPil ? fetchRrsWindObservation_(s.rrsPil, resolvedId) : Promise.resolve(null));
   var rr2TempP = s.id === 'mt_mansfield' ? fetchMansfieldRr2Temperature_() : Promise.resolve(null);
   var usgsP = s.usgsSite ? fetchUsgsWaterTemp_(s.usgsSite) : Promise.resolve(null);
 
@@ -985,6 +989,44 @@ function parseRrsSeries_(text, stationId, code) {
   return null;
 }
 
+// Lake-platform wind history provides both sustained wind (sknt) and gust (gust)
+// in knots. Use the newest row containing a real gust, preserving that row's
+// timestamp and direction; never borrow a gust from another station.
+async function fetchIemLakeWindObservation_(stationId, network) {
+  try {
+    var rows = await fetchIemCoopRows_(stationId, network);
+    if (!rows || !rows.length) return null;
+
+    var latestWindRow = null;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var row = rows[i];
+      var sustainedKt = row.sknt != null ? Number(row.sknt) : NaN;
+      var gustKt = row.gust != null ? Number(row.gust) : NaN;
+      if ((Number.isFinite(sustainedKt) && sustainedKt >= 0) ||
+          (Number.isFinite(gustKt) && gustKt >= 0)) {
+        latestWindRow = row;
+        break;
+      }
+    }
+    if (!latestWindRow) return null;
+
+    var sustainedKt = latestWindRow.sknt != null ? Number(latestWindRow.sknt) : NaN;
+    var gustKt = latestWindRow.gust != null ? Number(latestWindRow.gust) : NaN;
+    var direction = latestWindRow.drct != null ? Number(latestWindRow.drct) : NaN;
+
+    return {
+      sustainedMph: Number.isFinite(sustainedKt) && sustainedKt >= 0 ? sustainedKt * 1.15078 : null,
+      gustMph: Number.isFinite(gustKt) && gustKt >= 0 ? gustKt * 1.15078 : null,
+      directionDeg: Number.isFinite(direction) ? direction : null,
+      windTimestamp: latestWindRow.utc_valid || latestWindRow.valid || null,
+      gustTimestamp: latestWindRow.utc_valid || latestWindRow.valid || null
+    };
+  } catch (err) {
+    console.warn('fetchIemLakeWindObservation_ error for ' + stationId + '/' + network + ':', err);
+    return null;
+  }
+}
+
 async function fetchIemCoopRows_(stationId, network) {
   var today = formatDateYMD_(new Date(), 'America/New_York');
   var rows = await fetchIemObhistoryRows_(stationId, network, today);
@@ -997,7 +1039,7 @@ async function fetchIemCoopRows_(stationId, network) {
 
 async function fetchIemObhistoryRows_(stationId, network, dateStr) {
   try {
-    var url = 'https://mesonet.agron.iastate.edu/api/1/obhistory.json?station=' + encodeURIComponent(stationId) +
+    var url = 'https://iem.weather.im/api/1/obhistory.json?station=' + encodeURIComponent(stationId) +
       '&network=' + encodeURIComponent(network) + '&date=' + dateStr;
     var resp = await fetchWithTimeout_(url);
     if (!resp.ok) {
