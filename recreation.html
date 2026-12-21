@@ -680,6 +680,31 @@ async function getOneStationData_(s) {
   }
 
   var merged = mergeObservations_(noaa, iem, coopWind, rr2Temp);
+
+  // Colchester Reef's UVM02 temperature feed can be unavailable independently
+  // of the lake wind feed. Use KBTV only as an explicitly identified AIR
+  // TEMPERATURE backup; never substitute KBTV wind for Colchester Reef wind.
+  if (s.id === 'colchester_reef' && (!merged || merged.temp == null)) {
+    try {
+      var airportBackup = await fetchNoaaObservation_('KBTV');
+      if (airportBackup && airportBackup.tempF != null && airportBackup.timestamp) {
+        var backupTime = new Date(airportBackup.timestamp);
+        var backupAgeMinutes = (Date.now() - backupTime.getTime()) / 60000;
+        merged = Object.assign({}, merged || {}, {
+          temp: airportBackup.tempF,
+          feelsLike: calculateWindChillF_(airportBackup.tempF, merged && merged.sustained != null ? merged.sustained : null),
+          updated: formatTime12_(backupTime, 'America/New_York'),
+          stale: backupAgeMinutes > STALE_OBSERVATION_MINUTES,
+          staleAge: backupAgeMinutes > STALE_OBSERVATION_MINUTES ? humanizeAge_(backupAgeMinutes) : null,
+          airTempSource: 'KBTV backup'
+        });
+        console.info('Colchester Reef: using KBTV air-temperature backup; Reef wind remains independently sourced.');
+      }
+    } catch (backupError) {
+      console.warn('Colchester Reef KBTV air-temperature backup failed:', backupError);
+    }
+  }
+
   var result = Object.assign({}, s, merged || MOCK_STATIONS[s.id] || {});
 
   if (s.usgsSite) {
