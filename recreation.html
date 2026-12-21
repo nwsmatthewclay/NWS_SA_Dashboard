@@ -505,6 +505,82 @@
     }
   </style>
 
+  <style id="wind-legibility-refinement">
+    /* Let the wind readout use the card's spare vertical space, and make
+       sustained wind/gust the strongest visual elements on a station card. */
+    .gauge-card.station-card {
+      justify-content:space-between;
+      gap:9px;
+      padding:16px 14px 12px;
+    }
+    .station-wind-layout {
+      flex:1 0 148px;
+      min-height:148px;
+      grid-template-columns:minmax(0,1.02fr) minmax(104px,.98fr);
+      gap:7px;
+      padding:4px 0;
+    }
+    .gauge-card.station-card svg.wind-barb-svg {
+      width:min(100%,205px);
+      height:138px;
+      flex:0 0 138px;
+    }
+    .station-direction {
+      font-size:31px;
+      letter-spacing:-1px;
+    }
+    .station-wind-label {
+      font-size:9px;
+      letter-spacing:1px;
+      margin-top:5px;
+    }
+    .station-wind-speed {
+      font-size:39px;
+      line-height:1;
+      margin-top:10px;
+      letter-spacing:-1.2px;
+    }
+    .station-wind-speed span { font-size:16px; }
+    .station-gust {
+      margin-top:9px;
+      font-size:11px;
+      letter-spacing:.55px;
+    }
+    .station-gust b { font-size:19px; }
+    .station-wind-code {
+      padding:7px 8px;
+      font-size:16px;
+      letter-spacing:.25px;
+    }
+    .station-thermal {
+      padding:9px 10px;
+      gap:9px;
+    }
+    .station-thermal b { font-size:24px; }
+    .station-thermal small {
+      font-size:9px;
+      letter-spacing:.8px;
+    }
+    .station-water-row {
+      padding:8px 10px;
+      font-size:13px;
+    }
+    .station-water-row b { font-size:16px; }
+    .station-footer { font-size:10px; }
+    @media (max-width:700px) {
+      .station-wind-layout {
+        grid-template-columns:minmax(0,1fr) minmax(96px,.95fr);
+        min-height:136px;
+        flex-basis:136px;
+      }
+      .station-wind-speed { font-size:34px; }
+      .station-direction { font-size:27px; }
+      .station-gust b { font-size:17px; }
+      .station-thermal b { font-size:21px; }
+      .station-wind-code { font-size:14px; }
+    }
+  </style>
+
 </head>
 <body>
 
