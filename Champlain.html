@@ -202,13 +202,13 @@ async function getLakeAirObs(){
   if(iemResp.ok){
    try{
     const payload=await iemResp.json();
-    const obs=payload.last_ob||payload.observation||payload.data&&payload.data[0]||payload.observations&&payload.observations[0]||payload;
-    const temp=first(obs,['airtemp[F]','airtemp_f','tmpf','tmpf[F]','temperature_f','air_temperature_f','airtemp','temperature']);
-    const stamp=first(obs,['utc_valid','valid','timestamp','observation_time','time']);
+    const data=payload.data;const obs=payload.last_ob||payload.observation||(Array.isArray(data)?data[0]:data&&typeof data==='object'?data.observation||data.last_ob||data:null)||(Array.isArray(payload.observations)?payload.observations[0]:payload.observations&&typeof payload.observations==='object'?payload.observations:null)||payload;
+    const temp=first(obs,['airtemp[F]','airtemp_f','tmpf','tmpf[F]','temperature_f','air_temperature_f','temp_f','temperature[F]','airtemp','temperature']);
+    const stamp=first(obs,['utc_valid','valid','timestamp','observation_time','time','ob_time','date_time','datetime']);
     const wind=first(obs,['windspeed[kt]','sknt','wind_speed_kt']);
     const dir=first(obs,['winddirection[deg]','drct','wind_direction']);
     iem=makeCandidate('IEM',temp,stamp,wind==null?null:asNumber(wind)*1.15078,dir);
-    diagnostics.push(iem?'IEM: valid':'IEM: payload received, but no usable air temperature/time. Fields: '+Object.keys(obs||{}).slice(0,18).join(', '));
+    diagnostics.push(iem?'IEM: valid':'IEM: payload received, but no usable air temperature/time. Fields: '+Object.keys(obs||{}).slice(0,24).join(', '));
    }catch(e){diagnostics.push('IEM parse: '+e.message)}
   }else diagnostics.push('IEM HTTP '+iemResp.status);
   // IEM is the primary source. Use NWS only if IEM has no fresh usable report.
