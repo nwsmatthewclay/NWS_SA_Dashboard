@@ -758,15 +758,18 @@ async function fetchIemObservation_(stationId, network) {
     var ob = (await resp.json()).last_ob;
     if (!ob) return null;
 
-    var sustainedKt = ob['windspeed[kt]'];
-    var sustainedMph = sustainedKt != null ? Math.round(sustainedKt * 1.15078) : null;
-    var tempF = ob['airtemp[F]'] != null ? Math.round(ob['airtemp[F]']) : null;
-    var feelsF = ob['feelslike[F]'] != null ? Math.round(ob['feelslike[F]']) : null;
-    var directionDeg = ob['winddirection[deg]'] != null ? ob['winddirection[deg]'] : null;
+    // IEM VTWAC reports windspeed in KNOTS. Convert exactly once to mph.
+    var sustainedKt = ob['windspeed[kt]'] != null ? Number(ob['windspeed[kt]']) : NaN;
+    var sustainedMph = Number.isFinite(sustainedKt) && sustainedKt >= 0 && sustainedKt <= 100
+      ? sustainedKt * 1.15078 : null;
+    var tempF = ob['airtemp[F]'] != null ? Number(ob['airtemp[F]']) : null;
+    var feelsF = ob['feelslike[F]'] != null ? Number(ob['feelslike[F]']) : null;
+    var directionDeg = ob['winddirection[deg]'] != null ? Number(ob['winddirection[deg]']) : null;
 
     if (sustainedMph == null && tempF == null) return null;
 
-    return { sustainedMph: sustainedMph, tempF: tempF, feelsF: feelsF, directionDeg: directionDeg, timestamp: ob.utc_valid };
+    return { sustainedMph: sustainedMph, tempF: tempF, feelsF: feelsF,
+      directionDeg: Number.isFinite(directionDeg) ? directionDeg : null, timestamp: ob.utc_valid };
   } catch (err) {
     console.warn('fetchIemObservation_ error for ' + stationId + '/' + network + ':', err);
     return null;
