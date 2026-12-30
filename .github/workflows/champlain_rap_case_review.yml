@@ -1,0 +1,53 @@
+name: Champlain RAP Case Review (Dec 29-30 2026)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: champlain-rap-case-review
+  cancel-in-progress: false
+
+jobs:
+  build-case-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install RAP decoding dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install herbie-data xarray cfgrib eccodes numpy
+      - name: Retrieve and process the 13 fixed RAP analysis cycles
+        run: python scripts/champlain_case_review/fetch_rap_case.py
+      - name: Validate case-review dataset
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("archive/champlain/2026-12-29_30/rap/rap_case_review.json")
+          d=json.loads(p.read_text())
+          assert d["scope"]["cycles_expected"] == 13
+          assert len(d["cycles"]) == 13, f"Expected 13 cycles, found {len(d['cycles'])}"
+          assert d["cycles"][0]["valid_time"] == "2026-12-29T18:00:00Z"
+          assert d["cycles"][-1]["valid_time"] == "2026-12-30T06:00:00Z"
+          assert all(c["sites"] for c in d["cycles"])
+          print("Validated fixed 13-cycle RAP case-review dataset.")
+          PY
+      - name: Commit case-review dataset
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive/champlain/2026-12-29_30/rap/rap_case_review.json
+          git commit -m "Add RAP profiles for Dec 29-30 Champlain case review" || echo "No changes to commit"
+          git push
