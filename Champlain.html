@@ -536,12 +536,16 @@ function renderWindForecast(hour){
   const obs=historicalObservationAt(validTime);
   const waterF=caseStudyWaterTempF;
   const airF=obs&&Number.isFinite(obs.tmpf)?obs.tmpf:null;
+  // One authoritative per-frame historical value feeds the KPI, screening gate and map.
+  historicalLakeAirAirF=airF;
+  historicalLakeAirDeltaF=(waterF!=null&&airF!=null)?waterF-airF:null;
+  historicalLakeAirObsTime=obs?obs.valid:null;
   // Recompute archive lake–air contrast from the nearest valid KBTV report at every selected timestep.
   // Clear stale live values whenever no time-matched historical report exists.
   $('waterTemp').textContent=waterF!=null?waterF.toFixed(1)+' °F':'—';
   $('waterTime').textContent=waterF!=null?'Fixed archive assumption · 40°F':'Unavailable';
   if(waterF!=null&&airF!=null){
-   const deltaF=waterF-airF;
+   const deltaF=historicalLakeAirDeltaF;
    $('contrast').textContent=(deltaF>=0?'+':'')+deltaF.toFixed(1)+'°F';
    $('contrastCard').className='metric '+(deltaF>=10?'risk-green':'risk-yellow');
    $('airTemp').textContent=airF.toFixed(1)+' °F';
@@ -783,7 +787,7 @@ function clearLakeEffectCorridor(){
 function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour){
  if(!map)return;
  clearLakeEffectCorridor();
- const contrast=parseFloat(($('contrast').textContent||'').replace(/[^0-9.+-]/g,''));
+ const contrast=caseReviewActive?historicalLakeAirDeltaF:parseFloat(($('contrast').textContent||'').replace(/[^0-9.+-]/g,''));
  const envTag=$('envTag').textContent||'',envText=$('envText').textContent||'';
  const m=envTag.match(/ΔT\s*([+-]?[\d.]+)°C/i),lake850=m?Number(m[1]):NaN;
  const rhm=envText.match(/RH\s*≥80%:\s*(\d+)\s*levels/i);
@@ -823,7 +827,7 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
   corridorLayerGroup=L.layerGroup().addTo(map);
   L.polygon(plumeCoords,{color:'#03121d',weight:7,opacity:.95,fillColor:'#03121d',fillOpacity:0,interactive:false}).addTo(corridorLayerGroup);
   L.polygon(plumeCoords,{color:'#00eaff',weight:3,opacity:1,dashArray:'10 5',lineCap:'round',fillColor:'#00cfff',fillOpacity:.16,interactive:false}).addTo(corridorLayerGroup);
-  plumeLayer=L.polygon(plumeCoords,{color:'#e8fcff',weight:1,opacity:.9,dashArray:'2 7',fillOpacity:0,interactive:true}).addTo(corridorLayerGroup).bindTooltip('Favorable lake-cloud corridor · GLWU +'+forecastHour+' h · downwind '+Math.round((dir+180)%360)+'°');
+  plumeLayer=L.polygon(plumeCoords,{color:'#e8fcff',weight:1,opacity:.9,dashArray:'2 7',fillOpacity:0,interactive:true}).addTo(corridorLayerGroup).bindTooltip('Favorable lake-cloud corridor · GLWU +'+forecastHour+' h · downwind '+Math.round((dir+180)%360)+'° · lake–air ΔT '+(Number.isFinite(contrast)?contrast.toFixed(1)+'°F':'unavailable'));
  const cwlat=wlat*.52,cwlon=wlon*.52;
  const snowCoords=[[cx,cy],[cx+dlat*.48+cwlat,cy+dlon*.48+cwlon],[cx+dlat+cwlat*.45,cy+dlon+cwlon*.45],[cx+dlat-cwlat*.45,cy+dlon-cwlon*.45],[cx+dlat*.48-cwlat,cy+dlon*.48-cwlon],[cx,cy]];
   // Snow core uses the same thin-casing treatment and a lighter fill.
@@ -865,6 +869,7 @@ function reorganizeChamplainMainScreen(){
 
 const CASE_REVIEW_BASE='https://raw.githubusercontent.com/nwsmatthewclay/NWS_SA_Dashboard/main/archive/champlain/2026-12-29_30/';
 let caseStudyWaterTempF=null,historicalObsRows=[],historicalObsLayer=null;
+let historicalLakeAirDeltaF=null,historicalLakeAirAirF=null,historicalLakeAirObsTime=null;
 const HISTORICAL_STATIONS=['BTV','6B0','MPV','RUT','SLK','PBG','MSS','EFK','MVL','VSF'];
 function parseIemCsv(text){
  const rows=[];let row=[],cell='',quoted=false;
@@ -1110,7 +1115,7 @@ function stepCaseReview(){
  $('windForecastHour').value=String(h);renderWindForecast(h);
 }
 function returnToLiveForecast(){
- caseReviewActive=false;caseReviewFrames=[];caseStudyWaterTempF=null;if(historicalObsLayer&&map.hasLayer(historicalObsLayer))map.removeLayer(historicalObsLayer);historicalObsLayer=null;historicalObsRows=[];renderCaseStudyArchive();$('caseReviewStatus').textContent='Live mode';
+ caseReviewActive=false;caseReviewFrames=[];caseStudyWaterTempF=null;historicalLakeAirDeltaF=null;historicalLakeAirAirF=null;historicalLakeAirObsTime=null;if(historicalObsLayer&&map.hasLayer(historicalObsLayer))map.removeLayer(historicalObsLayer);historicalObsLayer=null;historicalObsRows=[];renderCaseStudyArchive();$('caseReviewStatus').textContent='Live mode';
  if(radarLayer&&$('radarToggle').checked)radarLayer.addTo(map);if(stationLayer&&$('stationToggle').checked)stationLayer.addTo(map);
  $('mapLayerStatus').textContent='Live radar + surface observations';loadSurfaceStations().catch(err=>{$('stationLayerStatus').textContent='Station refresh failed: '+err.message});
  $('caseReviewInfo').textContent='Returned to the operational forecast. Live GLWU and RAP feeds will resume.';
