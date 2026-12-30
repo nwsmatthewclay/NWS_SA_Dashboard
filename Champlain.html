@@ -465,22 +465,28 @@ function rayPolygonIntersections(origin,bearing,poly){
  for(const ring of rings){for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],ax=(a[1]-origin[1])*kmLon,ay=(a[0]-origin[0])*kmLat,bx=(b[1]-origin[1])*kmLon,by=(b[0]-origin[0])*kmLat,ex=bx-ax,ey=by-ay,den=dx*ey-dy*ex;if(Math.abs(den)<1e-8)continue;const t=(ax*ey-ay*ex)/den,u=(ax*dy-ay*dx)/den;if(u>=-1e-8&&u<=1+1e-8)hits.push(t)}}
  return hits.sort((a,b)=>a-b);
 }
+function directionalLakeSpan(origin,bearing){
+ // Use the outer lake-boundary extent along the wind ray. Taking the full
+ // min-to-max span intentionally bridges islands, narrow peninsulas and
+ // small shoreline interruptions instead of resetting fetch at each edge.
+ const hits=rayPolygonIntersections(origin,bearing,shore);
+ if(hits.length<2)return null;
+ const first=hits[0],last=hits[hits.length-1],span=last-first;
+ return Number.isFinite(span)&&span>0?{first,last,span}:null;
+}
 function getFetchGeometry(dir){
  if(!Number.isFinite(dir))return null;
- const center=[44.27,-73.32],down=(dir+180)%360,hits=rayPolygonIntersections(center,down,shore);
- if(hits.length<2)return null;
- // The central ray intersects the fallback polygon at the upwind and downwind shores.
- const upDist=hits.filter(x=>x<0).sort((a,b)=>b-a)[0],downDist=hits.filter(x=>x>0).sort((a,b)=>a-b)[0];
- if(!Number.isFinite(upDist)||!Number.isFinite(downDist))return null;
- const up=pointAtKm(center[0],center[1],dir,Math.abs(upDist)),downPt=pointAtKm(center[0],center[1],down,downDist);
- return {center,up,down:downPt,fetchKm:Math.abs(upDist)+downDist,downBearing:down,upDist:Math.abs(upDist),downDist};
+ const center=[44.27,-73.32],down=(dir+180)%360,span=directionalLakeSpan(center,down);
+ if(!span)return null;
+ const up=pointAtKm(center[0],center[1],down,span.first),downPt=pointAtKm(center[0],center[1],down,span.last);
+ return {center,up,down:downPt,fetchKm:span.span,downBearing:down,upDist:Math.abs(span.first),downDist:Math.abs(span.last)};
 }
 function calculateWeightedDirectionalFetch(dir){
  if(!Number.isFinite(dir))return null;
  const down=(dir+180)%360,transects=[{lat:44.78,lon:-73.32,w:.25},{lat:44.52,lon:-73.32,w:.20},{lat:44.27,lon:-73.32,w:.30},{lat:44.02,lon:-73.32,w:.15},{lat:43.82,lon:-73.32,w:.10}],samples=[];
  transects.forEach(t=>{
-  const hits=rayPolygonIntersections([t.lat,t.lon],down,shore),up=hits.filter(x=>x<0).sort((a,b)=>b-a)[0],dn=hits.filter(x=>x>0).sort((a,b)=>a-b)[0];
-  if(Number.isFinite(up)&&Number.isFinite(dn))samples.push({km:Math.abs(up)+dn,weight:t.w,lat:t.lat});
+  const span=directionalLakeSpan([t.lat,t.lon],down);
+  if(span)samples.push({km:span.span,weight:t.w,lat:t.lat});
  });
  if(!samples.length)return null;
  const weight=samples.reduce((a,x)=>a+x.weight,0),mean=samples.reduce((a,x)=>a+x.km*x.weight,0)/weight;
@@ -495,16 +501,15 @@ function renderFetchGeometry(dir,fetchKm,axisPct,weightedFetch){
  // are intentionally omitted from the operational map to keep the lake unobstructed.
  const transects=[{lat:44.72,label:'North'},{lat:44.27,label:'Central'},{lat:43.91,label:'South'}],crossings=[];
  transects.forEach(t=>{
-  const origin=[t.lat,-73.32],hits=rayPolygonIntersections(origin,g.downBearing,shore);
-  const upstream=hits.filter(x=>x<0).sort((a,b)=>b-a)[0],downstream=hits.filter(x=>x>0).sort((a,b)=>a-b)[0];
-  if(Number.isFinite(upstream)&&Number.isFinite(downstream))crossings.push({label:t.label,km:Math.abs(upstream)+downstream});
+  const origin=[t.lat,-73.32],span=directionalLakeSpan(origin,g.downBearing);
+  if(span)crossings.push({label:t.label,km:span.span});
  });
  const valid=crossings.length?crossings.map(x=>x.km):[g.fetchKm],avg=valid.reduce((a,b)=>a+b,0)/valid.length;
  $('fetchGeometryStatus').textContent=valid.length+' transects · '+avg.toFixed(1)+' km mean';
  $('upwindShore').textContent=bearingName(dir)+' side';
  $('downwindShore').textContent=bearingName(g.downBearing)+' side';
  $('axisComponent').textContent=Math.round(axisPct)+'%';
- $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch remains calculated from the five-transect weighted shoreline geometry (north-to-south weights 25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. VCGI shoreline polygon used when available; fallback outline otherwise.';
+ $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch uses the full outer shoreline span along each wind ray, bridging island/shoreline interruptions; five transects are weighted north-to-south (25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. VCGI shoreline polygon used when available; fallback outline otherwise.';
 }
 
 function clearLakeEffectCorridor(){
