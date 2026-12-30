@@ -484,7 +484,7 @@ function calculateWeightedDirectionalFetch(dir){
  if(!samples.length)return null;
  const weight=samples.reduce((a,x)=>a+x.weight,0),mean=samples.reduce((a,x)=>a+x.km*x.weight,0)/weight;
  const variance=samples.reduce((a,x)=>a+x.weight*Math.pow(x.km-mean,2),0)/weight;
- return {meanKm:mean,spreadKm:Math.sqrt(variance),samples};
+ return {meanKm:mean,maxKm:Math.max(...samples.map(x=>x.km)),minKm:Math.min(...samples.map(x=>x.km)),spreadKm:Math.sqrt(variance),samples};
 }
 function renderFetchGeometry(dir,fetchKm,axisPct,weightedFetch){
  if(fetchGeometryLayer){map.removeLayer(fetchGeometryLayer);fetchGeometryLayer=null}
@@ -503,7 +503,7 @@ function renderFetchGeometry(dir,fetchKm,axisPct,weightedFetch){
  $('upwindShore').textContent=bearingName(dir)+' side';
  $('downwindShore').textContent=bearingName(g.downBearing)+' side';
  $('axisComponent').textContent=Math.round(axisPct)+'%';
- $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch remains calculated from the five-transect weighted shoreline geometry (north-to-south weights 25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. Shoreline estimates remain approximate and are not GIS-validated.';
+ $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch remains calculated from the five-transect weighted shoreline geometry (north-to-south weights 25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. VCGI shoreline polygon used when available; fallback outline otherwise.';
 }
 
 function clearLakeEffectCorridor(){
@@ -522,11 +522,11 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
  const geometry=getFetchGeometry(dir),weightedFetch=calculateWeightedDirectionalFetch(dir);const fetchKm=weightedFetch?weightedFetch.meanKm:(geometry?geometry.fetchKm:calculateDirectionalFetchKm(dir));
   renderFetchGeometry(dir,fetchKm,axisPct,weightedFetch);
   $('fetchLength').textContent=Number.isFinite(fetchKm)&&fetchKm>0?fetchKm.toFixed(1)+' km':'—';
-  $('fetchLengthDetail').textContent=Number.isFinite(fetchKm)&&fetchKm>0?(fetchKm>=65?'Weighted mean meets 65 km minimum':fetchKm>=25?'Weighted mean below 65 km · moderate path':fetchKm>=10?'Short weighted path':'Very limited weighted path')+' · '+(weightedFetch?'5-transect weighted model':'fallback'):'Unable to estimate from current geometry';
+  $('fetchLengthDetail').textContent=Number.isFinite(fetchKm)&&fetchKm>0?(fetchKm>=65?'Weighted mean meets 65 km minimum':weightedFetch&&weightedFetch.maxKm>=65?'Longest transect '+weightedFetch.maxKm.toFixed(1)+' km meets 65 km screen':fetchKm>=25?'Weighted mean below 65 km · moderate path':fetchKm>=10?'Short weighted path':'Very limited weighted path')+' · '+(weightedFetch?'VCGI-backed 5-transect model':'fallback'):'Unable to estimate from current geometry';
   $('downwindBearing').textContent=Number.isFinite(dir)?Math.round((dir+180)%360)+'°':'—';
   $('downwindDetail').textContent=Number.isFinite(dir)?'Airflow directed toward '+Math.round((dir+180)%360)+'°':'Forecast wind unavailable';
   const checks=[
-  {ok:Number.isFinite(fetchKm)&&fetchKm>=65,pass:'Directional fetch ≥ 65 km ('+fetchKm.toFixed(1)+' km)',fail:'Directional fetch below 65 km ('+(Number.isFinite(fetchKm)?fetchKm.toFixed(1)+' km':'unavailable')+')'},
+  {ok:Number.isFinite(fetchKm)&&(fetchKm>=65||(weightedFetch&&weightedFetch.maxKm>=65)),pass:'Directional fetch ≥ 65 km (weighted mean '+fetchKm.toFixed(1)+' km'+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')',fail:'Directional fetch below 65 km (weighted mean '+(Number.isFinite(fetchKm)?fetchKm.toFixed(1)+' km':'unavailable')+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')'},
   {ok:Number.isFinite(dir)&&vectorSpeed>=3,pass:'Gridded vector wind ≥ 3 kt ('+vectorSpeed.toFixed(1)+' kt)',fail:'Gridded wind weak/variable or unavailable ('+(Number.isFinite(vectorSpeed)?vectorSpeed.toFixed(1)+' kt':'unavailable')+')'},
   {ok:Number.isFinite(contrast)&&contrast>=10,pass:'Lake–air contrast ≥ 10°F ('+contrast.toFixed(1)+'°F)',fail:'Lake–air contrast below 10°F or unavailable ('+(Number.isFinite(contrast)?contrast.toFixed(1)+'°F':'unavailable')+')'},
   {ok:Number.isFinite(lake850)&&lake850>=13,pass:'Lake–850 hPa temperature difference ≥ 13°C ('+lake850.toFixed(1)+'°C)',fail:'Lake–850 hPa temperature difference below 13°C or unavailable ('+(Number.isFinite(lake850)?lake850.toFixed(1)+'°C':'unavailable')+')'},
