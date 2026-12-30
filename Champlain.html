@@ -865,22 +865,39 @@ async function loadCaseReview(){
 
 /* Fixed-window RAP case-review loader. It never calls operational RAP endpoints. */
 const RAP_CASE_URL=BASE+'archive/champlain/2026-12-29_30/rap/rap_case_review.json';
+const RAP_CASE_API='https://api.github.com/repos/nwsmatthewclay/NWS_SA_Dashboard/contents/archive/champlain/2026-12-29_30/rap/rap_case_review.json?ref=main';
 let rapCaseData=null;
 function rapC(k){return k==null?'—':(Number(k)-273.15).toFixed(1);}
 function rapWind(u,v){if(u==null||v==null)return {speed:'—',dir:'—'};const sp=Math.hypot(u,v),dir=(Math.atan2(-u,-v)*180/Math.PI+360)%360;return {speed:(sp*1.94384).toFixed(1)+' kt',dir:Math.round(dir)+'°'};}
+async function fetchRapCaseJson(){
+ const rawUrl=RAP_CASE_URL+'?v=2&t='+Date.now();
+ let rawError=null;
+ try{
+  const r=await fetch(rawUrl,{cache:'no-store'});
+  if(!r.ok)throw Error('Raw GitHub HTTP '+r.status);
+  return await r.json();
+ }catch(e){rawError=e;}
+ // Fallback to GitHub's Contents API if raw.githubusercontent.com is serving a stale 404.
+ const api=await fetch(RAP_CASE_API,{cache:'no-store',headers:{'Accept':'application/vnd.github+json'}});
+ if(!api.ok)throw Error('Raw endpoint failed ('+rawError.message+'); GitHub API fallback HTTP '+api.status);
+ const file=await api.json();
+ if(!file.content)throw Error('GitHub API returned no file content');
+ const binary=atob(file.content.replace(/\\s/g,''));
+ const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+ return JSON.parse(new TextDecoder().decode(bytes));
+}
 async function loadRapCaseReview(){
  const status=$('rapCaseStatus');status.textContent='Loading fixed-period RAP case review…';
  try{
-  const r=await fetch(RAP_CASE_URL+'?v=1',{cache:'force-cache'});if(!r.ok)throw Error('RAP case-review file HTTP '+r.status);
-  rapCaseData=await r.json();
+  rapCaseData=await fetchRapCaseJson();
   if(rapCaseData.case_id!=='champlain_2026-12-29_30'||rapCaseData.cycles.length!==13)throw Error('Unexpected RAP case-review scope or cycle count');
   const select=$('rapCaseTime');select.innerHTML=rapCaseData.cycles.map((c,i)=>'<option value="'+i+'">'+fmtTime(c.valid_time)+'</option>').join('');
   const glwuTime=caseReviewActive?new Date((caseReviewFrames.find(x=>Number(x.forecast_hour)===Number($('caseReviewHour').value))||{}).valid_time||''):null;
   if(glwuTime&&!Number.isNaN(+glwuTime)){let best=0,delta=Infinity;rapCaseData.cycles.forEach((c,i)=>{const d=Math.abs(new Date(c.valid_time)-glwuTime);if(d<delta){delta=d;best=i;}});select.value=String(best);}
-  select.addEventListener('change',renderRapCaseProfile);$('rapCaseSite').addEventListener('change',renderRapCaseProfile);
+  if(!select.dataset.bound){select.addEventListener('change',renderRapCaseProfile);$('rapCaseSite').addEventListener('change',renderRapCaseProfile);select.dataset.bound='1';}
   $('srcRap').textContent='AVAILABLE';$('srcRapDetail').textContent='13 hourly RAP f00 analyses · 5 regional profiles';
   status.textContent='Loaded · NOAA/NCEP RAP 13-km · fixed 13-hour case window';renderRapCaseProfile();
- }catch(e){status.textContent='RAP case review unavailable: '+e.message;$('srcRap').textContent='MISSING';$('srcRapDetail').textContent='Run the manual RAP case-review workflow; no live fallback is used.';}
+ }catch(e){status.textContent='RAP case review unavailable: '+e.message;$('srcRap').textContent='MISSING';$('srcRapDetail').textContent='Historical RAP file could not be retrieved; no live fallback is used.';}
 }
 function renderRapCaseProfile(){
  if(!rapCaseData)return;
