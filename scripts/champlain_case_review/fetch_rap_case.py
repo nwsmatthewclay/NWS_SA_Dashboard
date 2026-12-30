@@ -22,8 +22,10 @@ SITES = {
     "Southern Lake": (44.05, -73.42),
     "South Lake": (43.55, -73.40),
 }
-START = datetime(2026, 12, 29, 18, tzinfo=timezone.utc)
-END = datetime(2026, 12, 30, 6, tzinfo=timezone.utc)
+# Herbie currently validates dates against a timezone-naive UTC timestamp.
+# Keep model-cycle inputs naive UTC; serialize all output explicitly as UTC (Z).
+START = datetime(2026, 12, 29, 18)
+END = datetime(2026, 12, 30, 6)
 # Isobaric levels (hPa) useful for the lake-effect environment.
 LEVELS = [1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750,
           725, 700, 675, 650, 625, 600, 575, 550, 525, 500, 475, 450, 400]
