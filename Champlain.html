@@ -538,7 +538,7 @@ function renderWindForecast(hour){
   if(env){
    $('envTag').textContent='Lake–850 ΔT '+env.delta850.toFixed(1)+'°C';
    $('envBar').style.width=Math.max(0,Math.min(100,env.delta850/18*100))+'%';
-   $('envText').textContent='Historical RAP · Central Lake profile · '+fmtTime(env.valid_time)+'. Lake − 850-hPa ΔT '+env.delta850.toFixed(1)+'°C using fixed '+(waterF==null?'unavailable':waterF.toFixed(1)+'°F')+' lake water. RH ≥80%: '+env.moistLevels+' levels. DGZ (−12 to −18°C): '+env.dgzSaturated+'/'+env.dgzTotal+' saturated levels; mean RH '+(env.dgzMeanRH==null?'—':env.dgzMeanRH.toFixed(0)+'%')+'. '+(env.inversion?'Sampled inversion '+env.inversion.rate.toFixed(1)+'°C/km near '+Math.round(env.inversion.base)+'–'+Math.round(env.inversion.top)+' m.':'No sampled inversion detected.')+' RAP analysis is an hourly environmental proxy, not a cloud observation.';
+   $('envText').textContent='Historical RAP · Central Lake profile · '+fmtTime(env.valid_time)+'. Lake − 850-hPa ΔT '+env.delta850.toFixed(1)+'°C using fixed '+(waterF==null?'unavailable':waterF.toFixed(1)+'°F')+' lake water. RH ≥80%: '+env.moistLevels+' levels. DGZ (−12 to −18°C): saturated '+env.dgzSaturated+'/'+env.dgzTotal+' levels; mean RH '+(env.dgzMeanRH==null?'—':env.dgzMeanRH.toFixed(0)+'%')+'. '+(env.inversion?'Sampled inversion '+env.inversion.rate.toFixed(1)+'°C/km near '+Math.round(env.inversion.base)+'–'+Math.round(env.inversion.top)+' m.':'No sampled inversion detected.')+' RAP analysis is an hourly environmental proxy, not a cloud observation.';
    $('timeConsistencyStatus').textContent='RAP / GLWU matched';
    $('timeConsistencyText').textContent='GLWU '+fmtTime(validTime)+' matched to RAP '+fmtTime(env.valid_time)+' · '+env.site+'.';
   }else{
@@ -679,7 +679,7 @@ function initOperationalLayers(){
  if($('radarToggle').checked)radarLayer.addTo(map);
  $('radarToggle').addEventListener('change',()=>{if($('radarToggle').checked){if(!map.hasLayer(radarLayer))radarLayer.addTo(map)}else if(map.hasLayer(radarLayer))map.removeLayer(radarLayer)});
  $('radarOpacity').addEventListener('input',e=>{const v=Number(e.target.value);$('radarOpacityValue').textContent=v+'%';if(radarLayer)radarLayer.setOpacity(v/100)});
- $('stationToggle').addEventListener('change',()=>{if(!stationLayer)return;if($('stationToggle').checked)stationLayer.addTo(map);else map.removeLayer(stationLayer)});
+ $('stationToggle').addEventListener('change',()=>{if(stationLayer){if($('stationToggle').checked&&!caseReviewActive)stationLayer.addTo(map);else if(map.hasLayer(stationLayer))map.removeLayer(stationLayer)}if(historicalObsLayer){if($('stationToggle').checked&&caseReviewActive)historicalObsLayer.addTo(map);else if(map.hasLayer(historicalObsLayer))map.removeLayer(historicalObsLayer)}});
 
 
  loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Surface observations unavailable: '+e.message;$('mapLayerStatus').textContent='Station feed unavailable'});
@@ -856,7 +856,7 @@ function reorganizeChamplainMainScreen(){
 
 const CASE_REVIEW_BASE='https://raw.githubusercontent.com/nwsmatthewclay/NWS_SA_Dashboard/main/archive/champlain/2026-12-29_30/';
 let caseStudyWaterTempF=null,historicalObsRows=[],historicalObsLayer=null;
-const HISTORICAL_STATIONS=['KBTV','KPBG','KMSS','KSLK','KMPV','KEFK','KRUT','KVSF','KMVL'];
+const HISTORICAL_STATIONS=['BTV','6B0','MPV','RUT','SLK','PBG','MSS','EFK','MVL','VSF'];
 function parseIemCsv(text){
  const rows=[];let row=[],cell='',quoted=false;
  for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===','&&!quoted){row.push(cell);cell='';}else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(x=>x!==''))rows.push(row);row=[];cell='';}else cell+=ch;}
@@ -889,7 +889,7 @@ async function loadHistoricalSurfaceObservations(){
 function historicalObservationAt(validTime){
  if(!validTime||!historicalObsRows.length)return null;
  const target=new Date(validTime).getTime();let best=null,delta=Infinity;
- for(const x of historicalObsRows){if(x.station!=='KBTV')continue;const t=new Date(x.valid).getTime(),d=Math.abs(t-target);if(Number.isFinite(t)&&d<delta){delta=d;best=x;}}
+ for(const x of historicalObsRows){if(x.station!=='BTV')continue;const t=new Date(x.valid).getTime(),d=Math.abs(t-target);if(Number.isFinite(t)&&d<delta){delta=d;best=x;}}
  return delta<=45*60*1000?best:null;
 }
 function drawHistoricalStations(){
@@ -1063,7 +1063,7 @@ function stepCaseReview(){
  $('windForecastHour').value=String(h);renderWindForecast(h);
 }
 function returnToLiveForecast(){
- caseReviewActive=false;caseReviewFrames=[];renderCaseStudyArchive();$('caseReviewStatus').textContent='Live mode';
+ caseReviewActive=false;caseReviewFrames=[];caseStudyWaterTempF=null;if(historicalObsLayer&&map.hasLayer(historicalObsLayer))map.removeLayer(historicalObsLayer);historicalObsLayer=null;historicalObsRows=[];renderCaseStudyArchive();$('caseReviewStatus').textContent='Live mode';
  if(radarLayer&&$('radarToggle').checked)radarLayer.addTo(map);if(stationLayer&&$('stationToggle').checked)stationLayer.addTo(map);
  $('mapLayerStatus').textContent='Live radar + surface observations';loadSurfaceStations().catch(err=>{$('stationLayerStatus').textContent='Station refresh failed: '+err.message});
  $('caseReviewInfo').textContent='Returned to the operational forecast. Live GLWU and RAP feeds will resume.';
