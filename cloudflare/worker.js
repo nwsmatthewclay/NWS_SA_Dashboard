@@ -183,6 +183,29 @@ export default {
       return json({ ok: true, key, bytes: body.byteLength });
     }
 
+    // Server-side METAR proxy: AviationWeather.gov intentionally does not enable browser CORS.
+    // Restrict station identifiers to the BTV CWA inventory; never expose an open URL proxy.
+    if (path === "/metar" && (request.method === "GET" || request.method === "HEAD")) {
+      const allowedIds = new Set(["KBTV","K6B0","KMPV","KRUT","KSLK","KPBG","KMSS","KEFK","KMVL","KVSF"]);
+      const requested = (url.searchParams.get("ids") || "KBTV,K6B0,KMPV,KRUT,KSLK,KPBG,KMSS,KEFK,KMVL,KVSF")
+        .split(",").map(x => x.trim().toUpperCase()).filter(Boolean);
+      if (!requested.length || requested.some(id => !allowedIds.has(id)))
+        return json({ error: "One or more METAR station IDs are not allowed" }, 400);
+      const upstreamUrl = "https://aviationweather.gov/api/data/metar?ids=" +
+        encodeURIComponent([...new Set(requested)].join(",")) + "&format=json";
+      const upstream = await fetch(upstreamUrl, {
+        headers: { "User-Agent": "NWS-BTV-Champlain-Lab/1.0 (public weather display)", "Accept": "application/json" },
+        cf: { cacheTtl: 45, cacheEverything: true },
+      });
+      if (upstream.status === 204) return json({ results: [], source: "AviationWeather.gov", retrieved_at: new Date().toISOString() });
+      if (!upstream.ok) return json({ error: "AviationWeather.gov returned HTTP " + upstream.status }, 502);
+      const data = await upstream.json();
+      return new Response(JSON.stringify({ results: Array.isArray(data) ? data : [], source: "AviationWeather.gov", retrieved_at: new Date().toISOString() }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=45", ...CORS_HEADERS },
+      });
+    }
+
     if (path === "/quality" && request.method === "GET") {
       return json(await readQualityState(env.OBSERVATIONS));
     }
