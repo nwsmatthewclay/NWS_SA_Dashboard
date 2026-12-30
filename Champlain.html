@@ -696,9 +696,16 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
  const dlat=lengthKm/111*Math.cos(down),dlon=lengthKm/(111*Math.cos(cx*Math.PI/180))*Math.sin(down);
  const wlat=(widthKm/111)*Math.cos(down+Math.PI/2),wlon=(widthKm/(111*Math.cos(cx*Math.PI/180)))*Math.sin(down+Math.PI/2);
  const p0=[cx,cy],p1=[cx+dlat*.30+wlat,cy+dlon*.30+wlon],p2=[cx+dlat+wlat*.45,cy+dlon+wlon*.45],p3=[cx+dlat+wlat,cy+dlon+wlon],p4=[cx+dlat-wlat,cy+dlon-wlon],p5=[cx+dlat-wlat*.45,cy+dlon-wlon*.45],p6=[cx+dlat*.30-wlat,cy+dlon*.30-wlon];
- plumeLayer=L.polygon([p0,p1,p2,p3,p4,p5,p6,p0],{color:'#a5e9f4',weight:2,dashArray:'5 4',fillColor:'#61d9ef',fillOpacity:.22}).addTo(map).bindTooltip('Favorable lake-cloud corridor · GLWU +'+forecastHour+' h · downwind '+Math.round((dir+180)%360)+'°');
+ const plumeCoords=[p0,p1,p2,p3,p4,p5,p6,p0];
+  // High-contrast casing and bright interior stroke keep the conceptual corridor visible over radar.
+  L.polygon(plumeCoords,{color:'#03121d',weight:12,opacity:.98,fillColor:'#00d9ff',fillOpacity:.10,interactive:false}).addTo(map);
+  L.polygon(plumeCoords,{color:'#00eaff',weight:6,opacity:1,dashArray:'12 5',lineCap:'round',fillColor:'#00cfff',fillOpacity:.34}).addTo(map);
+  plumeLayer=L.polygon(plumeCoords,{color:'#ffffff',weight:2,opacity:1,dashArray:'3 7',fillOpacity:0,interactive:true}).addTo(map).bindTooltip('Favorable lake-cloud corridor · GLWU +'+forecastHour+' h · downwind '+Math.round((dir+180)%360)+'°');
  const cwlat=wlat*.52,cwlon=wlon*.52;
- snowLayer=L.polygon([[cx,cy],[cx+dlat*.48+cwlat,cy+dlon*.48+cwlon],[cx+dlat+cwlat*.45,cy+dlon+cwlon*.45],[cx+dlat-cwlat*.45,cy+dlon-cwlon*.45],[cx+dlat*.48-cwlat,cy+dlon*.48-cwlon],[cx,cy]],{color:'#78aaff',weight:1.5,fillColor:'#5a9dff',fillOpacity:.20}).addTo(map).bindTooltip('Conditional snow-favored core · saturated DGZ detected; not a snowfall forecast');
+ const snowCoords=[[cx,cy],[cx+dlat*.48+cwlat,cy+dlon*.48+cwlon],[cx+dlat+cwlat*.45,cy+dlon+cwlon*.45],[cx+dlat-cwlat*.45,cy+dlon-cwlon*.45],[cx+dlat*.48-cwlat,cy+dlon*.48-cwlon],[cx,cy]];
+  // White casing and bright snow-colored fill distinguish the conditional core from radar returns.
+  L.polygon(snowCoords,{color:'#061522',weight:11,opacity:1,fillColor:'#ffffff',fillOpacity:.08,interactive:false}).addTo(map);
+  snowLayer=L.polygon(snowCoords,{color:'#fff7c2',weight:5,opacity:1,dashArray:'8 3',fillColor:'#ffe66d',fillOpacity:.48}).addTo(map).bindTooltip('Conditional snow-favored core · saturated DGZ detected; not a snowfall forecast');
  $('screenStatus').textContent='Ingredients present · '+(6-failed.length)+'/6';$('screenDetail').textContent=failed.length===0?'All 6 screening ingredients present; cloud/snow still unconfirmed':'At least 5 of 6 screening ingredients present; cloud/snow still unconfirmed';$('screenStatus').style.color='var(--green)';
  $('fetchTag').textContent='Fetch '+fetchKm.toFixed(0)+' km · '+Math.round(axisPct)+'% N–S';setRiskCard('windCard',fetchKm>=25&&vectorSpeed>=8?'red':fetchKm>=15?'orange':fetchKm>=8?'yellow':'green');
  $('fetchText').textContent='Full-grid GLWU vector mean points downwind toward '+Math.round((dir+180)%360)+'°. Mean wind '+meanSpeed.toFixed(1)+' kt; vector wind '+vectorSpeed.toFixed(1)+' kt; moist levels '+moistLevels+', saturated DGZ levels '+dgzLevels+'. Estimated directional fetch '+fetchKm.toFixed(1)+' km. Experimental gate; confirm with radar and observations.';
