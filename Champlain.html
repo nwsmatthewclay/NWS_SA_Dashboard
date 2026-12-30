@@ -160,7 +160,7 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
  </section>
  <section class="two">
   <article class="panel"><div class="panel-head"><div><div class="eyebrow">04 / Environmental diagnostics</div><h2>Supporting data</h2></div><span class="status">Expand as needed</span></div><div class="pad">
-   <details><summary>RAP vertical profile</summary><div class="detail-body"><div class="sub" id="rapMeta">Loading RAP profile…</div><table class="table"><thead><tr><th>Pressure</th><th>Height</th><th>Wind</th><th>Temperature</th><th>Dew point</th><th>RH</th></tr></thead><tbody id="rapRows"><tr><td colspan="6" class="sub">Waiting for RAP profile data…</td></tr></tbody></table><button id="refreshRap">Refresh profile</button></div></details>
+   <details><summary>RAP vertical profile</summary><div class="detail-body"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><label class="sub" for="rapRunSelect">RAP initialization</label><select id="rapRunSelect" style="background:#081827;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px"><option value="">Latest available</option></select></div><div class="sub" id="rapMeta">Loading RAP profile…</div><table class="table"><thead><tr><th>Pressure</th><th>Height</th><th>Wind</th><th>Temperature</th><th>Dew point</th><th>RH</th></tr></thead><tbody id="rapRows"><tr><td colspan="6" class="sub">Waiting for RAP profile data…</td></tr></tbody></table><button id="refreshRap">Refresh profile</button></div></details>
    <details><summary>Interpretation & caveats</summary><div class="detail-body"><p class="sub">The mapped corridor is a wind-oriented hypothesis, not a calibrated probability. Future versions will combine lake-to-850-hPa temperature contrast, boundary-layer moisture, inversion/cap, directional shear, DGZ saturation, lake ice and radar/satellite evidence.</p><p class="sub">Lake Champlain research distinguishes isolated, synoptic-embedded and transitional bands. Wind shifts can relocate the favored corridor substantially.</p></div></details>
   </div></article>
    <article class="panel"><div class="panel-head"><div><div class="eyebrow">05 / Observation health</div><h2>Inputs & freshness</h2></div><span class="status" id="healthBadge">Checking</span></div><div class="pad">
@@ -281,7 +281,14 @@ async function getRap(hour=Number($('windForecastHour')?.value||0),reload=true){
    rapForecastArchive=await r.json();
   }
   const runs=Array.isArray(rapForecastArchive.runs)?rapForecastArchive.runs:[];
-  const runEntry=runs[0];
+  const runSelect=$('rapRunSelect');
+  if(runSelect){
+   const previous=runSelect.value;
+   runSelect.innerHTML=runs.map((run,i)=>'<option value="'+safeObsText(run.run)+'">'+(i===0?'Latest · ':'')+safeObsText(run.run)+' · '+(run.forecast_hours||[]).length+' h</option>').join('');
+   if(previous&&runs.some(x=>String(x.run)===previous))runSelect.value=previous;
+  }
+  const selectedRun=runSelect&&runSelect.value?runSelect.value:null;
+  const runEntry=runs.find(x=>String(x.run)===String(selectedRun))||runs[0];
   if(!runEntry)throw Error('No archived RAP forecast runs available');
   const profiles=Array.isArray(runEntry.forecast_hours)?runEntry.forecast_hours:[];
   const profile=profiles.find(x=>Number(x.forecast_hour)===Number(hour));
@@ -318,7 +325,8 @@ async function refresh(){const now=new Date();$('updated').textContent='Updating
  if(windForecastFrames.length)renderWindForecast($('windForecastHour').value);
  $('updated').textContent='Updated '+new Date().toLocaleTimeString('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
  $('obsStatus').textContent=Object.values(health).filter(x=>x.ok).length+' feeds responding';$('obsDot').style.background=Object.values(health).every(x=>x.ok)?'var(--green)':'var(--gold)'}
-$('refreshRap').addEventListener('click',getRap);
+$('refreshRap').addEventListener('click',()=>getRap(Number($('windForecastHour').value)||0,true));
+$('rapRunSelect').addEventListener('change',()=>getRap(Number($('windForecastHour').value)||0,false));
 let map,plumeLayer,snowLayer;
 let radarLayer=null,stationLayer=null,sensitivityLayer=null,windArrowCount=30,stationRefreshTimer=null;
 const shore=[[45.01,-73.37],[44.96,-73.39],[44.88,-73.40],[44.79,-73.42],[44.69,-73.43],[44.58,-73.42],[44.48,-73.41],[44.38,-73.39],[44.29,-73.38],[44.20,-73.37],[44.12,-73.36],[44.04,-73.35],[43.96,-73.34],[43.88,-73.33],[43.80,-73.32],[43.73,-73.31],[43.66,-73.30],[43.61,-73.29],[43.65,-73.23],[43.73,-73.22],[43.83,-73.23],[43.93,-73.24],[44.03,-73.25],[44.13,-73.26],[44.23,-73.27],[44.33,-73.28],[44.43,-73.29],[44.53,-73.30],[44.63,-73.31],[44.73,-73.32],[44.83,-73.33],[44.92,-73.34]];
