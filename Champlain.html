@@ -879,8 +879,13 @@ async function loadHistoricalSurfaceObservations(){
 function historicalObservationAt(validTime){
  if(!validTime||!historicalObsRows.length)return null;
  const target=new Date(validTime).getTime();let best=null,delta=Infinity;
- for(const x of historicalObsRows){if(x.station!=='BTV')continue;const t=new Date(x.valid).getTime(),d=Math.abs(t-target);if(Number.isFinite(t)&&d<delta){delta=d;best=x;}}
- return delta<=45*60*1000?best:null;
+ for(const x of historicalObsRows){
+  const station=String(x.station||'').trim().toUpperCase();
+  if(station!=='BTV'&&station!=='KBTV')continue;
+  const t=new Date(x.valid).getTime(),d=Math.abs(t-target);
+  if(Number.isFinite(t)&&Number.isFinite(x.tmpf)&&d<delta){delta=d;best=x;}
+ }
+ return delta<=60*60*1000?best:null;
 }
 function drawHistoricalStations(validTime){
  if(!map)return;
@@ -929,9 +934,11 @@ async function loadCaseReview(){
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
   caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();
-  // Preserve the current USGS mean as a fixed lake-temperature assumption for this one-off case.
-  const waterValue=parseFloat(($('waterTemp').textContent||'').replace(/[^0-9.+-]/g,''));
-  caseStudyWaterTempF=Number.isFinite(waterValue)?waterValue:null;
+  // Refresh the USGS mean before freezing the case-study lake temperature; page startup may still be in progress.
+  try{
+   const waterResult=await getWaterUSGS();
+   caseStudyWaterTempF=waterResult&&Number.isFinite(waterResult.f)?waterResult.f:null;
+  }catch(waterError){caseStudyWaterTempF=null;console.warn('Archive lake temperature unavailable:',waterError);}
   await loadRapCaseReview();
   await loadHistoricalSurfaceObservations().catch(e=>{console.warn('Historical surface observations:',e);$('stationLayerStatus').textContent='Historical ASOS/AWOS unavailable: '+e.message;});
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
