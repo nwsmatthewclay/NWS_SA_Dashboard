@@ -185,6 +185,12 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
      <div class="case-study-table-wrap"><table class="case-study-table"><thead><tr><th>Lead</th><th>Valid time</th><th>Mean wind</th><th>Vector wind</th><th>Direction</th><th>Coherence</th><th>Grid pts</th></tr></thead><tbody id="caseStudyWindRows"><tr><td colspan="7">Load an archived cycle to populate the hourly diagnostics.</td></tr></tbody></table></div>
     </div>
     <div class="case-study-card">
+    <div class="case-study-card" id="rapProfileCard">
+     <h3>Historical RAP vertical profile</h3><p>Fixed-period RAP analysis profiles for this case only. Select a valid hour and location.</p>
+     <div class="case-study-form"><label>Valid time (UTC)<select id="rapCaseTime"></select></label><label>Profile location<select id="rapCaseSite"><option>Northern Lake</option><option>Central Lake</option><option>Burlington</option><option>Southern Lake</option><option>South Lake</option></select></label></div>
+     <div class="case-study-actions"><span class="case-study-small" id="rapCaseStatus">RAP case-review data not loaded yet.</span></div>
+     <div class="case-study-table-wrap"><table class="case-study-table"><thead><tr><th>Pressure</th><th>Temp °C</th><th>Dewpoint °C</th><th>RH</th><th>Wind</th><th>Dir</th><th>Height</th></tr></thead><tbody id="rapCaseRows"><tr><td colspan="7">Run the one-time RAP case-review workflow to populate profiles.</td></tr></tbody></table></div>
+    </div>
      <h3>Historical data coverage</h3>
      <p>Only sources actually present in the selected archive are marked available. Missing historical sources are never replaced with current observations or model guidance.</p>
      <div class="archive-source-grid">
@@ -836,7 +842,7 @@ async function loadCaseReview(){
   if(!response.ok)throw Error('GitHub returned HTTP '+response.status);
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
-  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();
+  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();loadRapCaseReview();
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
   $('mapLayerStatus').textContent='Historical GLWU · live layers paused';$('stationLayerStatus').textContent='Live observations hidden during historical replay.';
   const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
@@ -850,6 +856,33 @@ async function loadCaseReview(){
 }
 
 /* Historical case-study diagnostics: summaries are recomputed from archived GLWU frames only. */
+
+/* Fixed-window RAP case-review loader. It never calls operational RAP endpoints. */
+const RAP_CASE_URL=BASE+'archive/champlain/2026-12-29_30/rap/rap_case_review.json';
+let rapCaseData=null;
+function rapC(k){return k==null?'—':(Number(k)-273.15).toFixed(1);}
+function rapWind(u,v){if(u==null||v==null)return {speed:'—',dir:'—'};const sp=Math.hypot(u,v),dir=(Math.atan2(-u,-v)*180/Math.PI+360)%360;return {speed:(sp*1.94384).toFixed(1)+' kt',dir:Math.round(dir)+'°'};}
+async function loadRapCaseReview(){
+ const status=$('rapCaseStatus');status.textContent='Loading fixed-period RAP case review…';
+ try{
+  const r=await fetch(RAP_CASE_URL+'?v=1',{cache:'force-cache'});if(!r.ok)throw Error('RAP case-review file HTTP '+r.status);
+  rapCaseData=await r.json();
+  if(rapCaseData.case_id!=='champlain_2026-12-29_30'||rapCaseData.cycles.length!==13)throw Error('Unexpected RAP case-review scope or cycle count');
+  const select=$('rapCaseTime');select.innerHTML=rapCaseData.cycles.map((c,i)=>'<option value="'+i+'">'+fmtTime(c.valid_time)+'</option>').join('');
+  const glwuTime=caseReviewActive?new Date((caseReviewFrames.find(x=>Number(x.forecast_hour)===Number($('caseReviewHour').value))||{}).valid_time||''):null;
+  if(glwuTime&&!Number.isNaN(+glwuTime)){let best=0,delta=Infinity;rapCaseData.cycles.forEach((c,i)=>{const d=Math.abs(new Date(c.valid_time)-glwuTime);if(d<delta){delta=d;best=i;}});select.value=String(best);}
+  select.addEventListener('change',renderRapCaseProfile);$('rapCaseSite').addEventListener('change',renderRapCaseProfile);
+  $('srcRap').textContent='AVAILABLE';$('srcRapDetail').textContent='13 hourly RAP f00 analyses · 5 regional profiles';
+  status.textContent='Loaded · NOAA/NCEP RAP 13-km · fixed 13-hour case window';renderRapCaseProfile();
+ }catch(e){status.textContent='RAP case review unavailable: '+e.message;$('srcRap').textContent='MISSING';$('srcRapDetail').textContent='Run the manual RAP case-review workflow; no live fallback is used.';}
+}
+function renderRapCaseProfile(){
+ if(!rapCaseData)return;
+ const cycle=rapCaseData.cycles[Number($('rapCaseTime').value)||0],site=$('rapCaseSite').value,profile=cycle.sites[site];
+ const rows=(profile?.levels||[]).slice().sort((a,b)=>b.pressure_hpa-a.pressure_hpa);
+ $('rapCaseRows').innerHTML=rows.length?rows.map(p=>{const w=rapWind(p.u_wind_ms,p.v_wind_ms),h=p.height_m==null?'—':Math.round(p.height_m)+' m',rh=p.relative_humidity_pct==null?'—':Math.round(p.relative_humidity_pct)+'%';return '<tr><td>'+p.pressure_hpa+'</td><td>'+rapC(p.temperature_k)+'</td><td>'+rapC(p.dewpoint_k)+'</td><td>'+rh+'</td><td>'+w.speed+'</td><td>'+w.dir+'</td><td>'+h+'</td></tr>';}).join(''):'<tr><td colspan="7">No profile levels decoded for this point/time.</td></tr>';
+ $('rapCaseStatus').textContent=site+' · valid '+fmtTime(cycle.valid_time)+' · gridpoint '+profile.grid_lat+', '+profile.grid_lon;
+}
 function caseFrameSummary(frame){
  const pts=(frame&&Array.isArray(frame.points)?frame.points:[]).filter(p=>{
   const lat=Number(p.lat),lon=Number(p.lon),d=Number(p.direction),v=Number(p.speed_kt);
