@@ -567,7 +567,7 @@ function initOperationalLayers(){
  $('windArrowDensity').addEventListener('input',e=>{windArrowCount=Number(e.target.value)||30;$('windArrowDensityValue').textContent=String(windArrowCount);if(windForecastFrames.length)renderWindForecast(Number($('windForecastHour').value)||0)});
  loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Surface observations unavailable: '+e.message;$('mapLayerStatus').textContent='Station feed unavailable'});
  if(stationRefreshTimer)clearInterval(stationRefreshTimer);
- stationRefreshTimer=setInterval(()=>loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Station refresh failed: '+e.message}),5*60*1000);
+ stationRefreshTimer=setInterval(()=>{if(!caseReviewActive)loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Station refresh failed: '+e.message})},5*60*1000);
 }
 function renderDirectionSensitivity(direction){
  if(!Number.isFinite(direction)||!$('sensitivityRows'))return;
@@ -749,6 +749,8 @@ async function loadCaseReview(){
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
   caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;
+  if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
+  $('mapLayerStatus').textContent='Historical GLWU · live layers paused';$('stationLayerStatus').textContent='Live observations hidden during historical replay.';
   const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
   $('windForecastHour').max=slider.max;$('windForecastHour').value='0';
   renderWindForecast(0);
@@ -766,6 +768,8 @@ function stepCaseReview(){
 }
 function returnToLiveForecast(){
  caseReviewActive=false;caseReviewFrames=[];$('caseReviewStatus').textContent='Live mode';
+ if(radarLayer&&$('radarToggle').checked)radarLayer.addTo(map);if(stationLayer&&$('stationToggle').checked)stationLayer.addTo(map);
+ $('mapLayerStatus').textContent='Live radar + surface observations';loadSurfaceStations().catch(err=>{$('stationLayerStatus').textContent='Station refresh failed: '+err.message});
  $('caseReviewInfo').textContent='Returned to the operational forecast. Live GLWU and RAP feeds will resume.';
  loadWindForecast();
 }
