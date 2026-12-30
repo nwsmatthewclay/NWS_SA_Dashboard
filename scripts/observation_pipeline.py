@@ -320,7 +320,7 @@ def ingest_nws(geometries):
 
 
 def ingest_iem_asos(geometries):
-    station_ids = "BTV,PBG,MSS,SLK,MPV,EFK,RUT,MVL,VSF"
+    station_ids = "BTV,PBG,MSS,SLK,MPV,EFK,RUT,MVL,VSF,6B0"
     response = SESSION.get("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py", params={
         "station": station_ids, "data": "all",
         "sts": START.strftime("%Y-%m-%dT%H:%MZ"), "ets": NOW.strftime("%Y-%m-%dT%H:%MZ"),
