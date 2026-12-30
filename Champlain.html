@@ -518,25 +518,42 @@ function renderWindForecast(hour){
  // Live operational mode may compare matching forecast-time RAP/HRRR data.
  // Historical GLWU-only replay must never borrow today's RAP or observations.
  if(caseReviewActive){
-  $('modelAgreementStatus').textContent='Not archived';
-  $('modelAgreementText').textContent='Historical replay uses archived GLWU surface winds only. Current RAP/HRRR and surface observations are intentionally excluded from historical screening.';
-  $('timeConsistencyStatus').textContent='Historical RAP unavailable';
-  $('timeConsistencyText').textContent='No matching historical RAP profile is included in this archive. Forecast-time environmental screening is withheld during this replay.';
-  clearLakeEffectCorridor();
-  const wf=calculateWeightedDirectionalFetch(meanDir);
-  const fk=wf?wf.meanKm:calculateDirectionalFetchKm(meanDir);
-  renderFetchGeometry(meanDir,fk,axisPct,wf);
-  $('fetchLength').textContent=Number.isFinite(fk)&&fk>0?fk.toFixed(1)+' km':'—';
-  $('fetchLengthDetail').textContent='Archived GLWU geometry only · '+(wf?'5-transect weighted mean':'fallback estimate');
-  $('downwindBearing').textContent=Number.isFinite(meanDir)?Math.round((meanDir+180)%360)+'°':'—';
-  $('downwindDetail').textContent='Derived from archived GLWU wind';
-  $('screenStatus').textContent='Historical environment incomplete';
-  $('screenDetail').textContent='GLWU wind archived; historical RAP and surface observations not archived.';
-  $('screenStatus').style.color='var(--gold)';
-  $('screenCount').textContent='Wind-only replay';
-  $('screenReasons').innerHTML='<li style="color:var(--green)">Archived GLWU wind and directional fetch available.</li><li style="color:var(--gold)">Historical RAP thermodynamics and moisture unavailable.</li><li style="color:var(--gold)">Historical surface observations unavailable.</li><li style="color:var(--gold)">No historical 5-of-6 screening verdict is issued.</li>';
-  $('fetchTag').textContent='Fetch '+(Number.isFinite(fk)?fk.toFixed(0)+' km':'—');
-  $('fetchText').textContent='Historical wind direction and fetch are being replayed. No historical cloud/snow corridor is drawn without matching environmental inputs.';
+  const validTime=frame.valid_time||null;
+  const env=historicalRapDiagnostics(validTime);
+  const obs=historicalObservationAt(validTime);
+  const waterF=caseStudyWaterTempF;
+  const airF=obs&&Number.isFinite(obs.tmpf)?obs.tmpf:null;
+  if(waterF!=null&&airF!=null){
+   const deltaF=waterF-airF,deltaC=deltaF*5/9;
+   $('contrast').textContent=(deltaF>=0?'+':'')+deltaF.toFixed(1)+'°F';
+   $('contrastCard').className='metric '+(deltaF>=10?'risk-green':'risk-yellow');
+   $('airTemp').textContent=airF.toFixed(1)+' °F';
+   $('airTime').textContent='Historical '+obs.station+' · IEM · '+fmtTime(obs.valid);
+   $('waterTemp').textContent=waterF.toFixed(1)+' °F';
+   $('waterTime').textContent='Fixed case-study water temperature · current USGS value';
+   $('headline').textContent='Historical lake–air contrast uses '+obs.station+' at '+fmtTime(obs.valid)+' and fixed '+waterF.toFixed(1)+'°F USGS water temperature.';
+  }else{
+   $('contrast').textContent='—';$('headline').textContent='Historical surface contrast unavailable: '+(airF==null?'no matching KBTV observation':'fixed lake-water temperature unavailable')+'.';
+  }
+  if(env){
+   $('envTag').textContent='Lake–850 ΔT '+env.delta850.toFixed(1)+'°C';
+   $('envBar').style.width=Math.max(0,Math.min(100,env.delta850/18*100))+'%';
+   $('envText').textContent='Historical RAP · Central Lake profile · '+fmtTime(env.valid_time)+'. Lake − 850-hPa ΔT '+env.delta850.toFixed(1)+'°C using fixed '+(waterF==null?'unavailable':waterF.toFixed(1)+'°F')+' lake water. RH ≥80%: '+env.moistLevels+' levels. DGZ (−12 to −18°C): '+env.dgzSaturated+'/'+env.dgzTotal+' saturated levels; mean RH '+(env.dgzMeanRH==null?'—':env.dgzMeanRH.toFixed(0)+'%')+'. '+(env.inversion?'Sampled inversion '+env.inversion.rate.toFixed(1)+'°C/km near '+Math.round(env.inversion.base)+'–'+Math.round(env.inversion.top)+' m.':'No sampled inversion detected.')+' RAP analysis is an hourly environmental proxy, not a cloud observation.';
+   $('timeConsistencyStatus').textContent='RAP / GLWU matched';
+   $('timeConsistencyText').textContent='GLWU '+fmtTime(validTime)+' matched to RAP '+fmtTime(env.valid_time)+' · '+env.site+'.';
+  }else{
+   $('envTag').textContent='Historical RAP unavailable';$('envBar').style.width='0%';
+   $('envText').textContent='No RAP analysis within 30 minutes of this GLWU valid time. Environmental screening withheld.';
+   $('timeConsistencyStatus').textContent='RAP unavailable';
+   $('timeConsistencyText').textContent='No matching archived RAP cycle for '+(validTime?fmtTime(validTime):'selected frame')+'.';
+  }
+  $('modelAgreementStatus').textContent='Not used';
+  $('modelAgreementText').textContent='HRRR is not used in this fixed historical case; the archived RAP analysis is the environmental profile source.';
+  if(obs){
+   $('wind').textContent=obs.sknt!=null?(obs.sknt*1.15078).toFixed(1)+' mph':'—';
+   $('windDetail').textContent='Historical '+obs.station+' · '+fmtTime(obs.valid)+(obs.gust!=null?' · gust '+(obs.gust*1.15078).toFixed(1)+' mph':'');
+  }
+  updateLakeEffectCorridor(meanDir,vectorSpeed,meanSpeed,axisPct,frame.forecast_hour);
  }else{
   renderModelAgreement(glwuRegional,frame.valid_time||null);
   getRap(requestedHour,false).then(()=>renderTimeConsistency(frame.valid_time||null));
@@ -838,6 +855,70 @@ function reorganizeChamplainMainScreen(){
 
 
 const CASE_REVIEW_BASE='https://raw.githubusercontent.com/nwsmatthewclay/NWS_SA_Dashboard/main/archive/champlain/2026-12-29_30/';
+let caseStudyWaterTempF=null,historicalObsRows=[],historicalObsLayer=null;
+const HISTORICAL_STATIONS=['KBTV','KPBG','KMSS','KSLK','KMPV','KEFK','KRUT','KVSF','KMVL'];
+function parseIemCsv(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===','&&!quoted){row.push(cell);cell='';}else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(x=>x!==''))rows.push(row);row=[];cell='';}else cell+=ch;}
+ row.push(cell);if(row.some(x=>x!==''))rows.push(row);
+ if(!rows.length)return[];
+ const headers=rows.shift().map(x=>x.trim().toLowerCase());
+ return rows.map(a=>Object.fromEntries(headers.map((h,i)=>[h,(a[i]||'').trim()])));
+}
+function numObs(v){if(v==null||v===''||v==='M'||v==='T')return null;const n=Number(v);return Number.isFinite(n)?n:null;}
+async function loadHistoricalSurfaceObservations(){
+ const start='2026-12-29T18:00:00Z',end='2026-12-30T07:00:00Z';
+ const base='https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py';
+ const params=new URLSearchParams({station:HISTORICAL_STATIONS.join(','),data:'tmpf,dwpf,drct,sknt,gust,vsby,skyc1,skyc2,skyc3,skyc4,wxcodes,metar',sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',elev:'yes',missing:'empty',trace:'T',direct:'no'});
+ [1,3,4].forEach(x=>params.append('report_type',String(x)));
+ const r=await fetch(base+'?'+params.toString(),{cache:'no-store'});
+ if(!r.ok)throw Error('IEM historical ASOS/AWOS HTTP '+r.status);
+ historicalObsRows=parseIemCsv(await r.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust),vsby:numObs(x.vsby)})).filter(x=>x.station&&x.valid);
+ // Try the same IEM archive service for the Colchester Reef VTWAC platform; retain it only if returned.
+ try{
+  const p=new URLSearchParams({station:'UVM02',network:'VTWAC',data:'tmpf,dwpf,drct,sknt,gust,vsby,metar',sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',missing:'empty'});
+  [1,3,4].forEach(x=>p.append('report_type',String(x)));
+  const reef=await fetch(base+'?'+p.toString(),{cache:'no-store'});
+  if(reef.ok){const rr=parseIemCsv(await reef.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust)})).filter(x=>x.station&&x.valid);historicalObsRows.push(...rr);}
+ }catch(e){console.warn('Historical UVM02 archive query:',e);}
+ drawHistoricalStations();
+ const counts=new Set(historicalObsRows.map(x=>x.station));
+ $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · IEM archive';
+ return historicalObsRows;
+}
+function historicalObservationAt(validTime){
+ if(!validTime||!historicalObsRows.length)return null;
+ const target=new Date(validTime).getTime();let best=null,delta=Infinity;
+ for(const x of historicalObsRows){if(x.station!=='KBTV')continue;const t=new Date(x.valid).getTime(),d=Math.abs(t-target);if(Number.isFinite(t)&&d<delta){delta=d;best=x;}}
+ return delta<=45*60*1000?best:null;
+}
+function drawHistoricalStations(){
+ if(!map)return;
+ if(historicalObsLayer)map.removeLayer(historicalObsLayer);
+ historicalObsLayer=L.layerGroup().addTo(map);
+ const latest=new Map();
+ historicalObsRows.forEach(x=>{const t=new Date(x.valid).getTime();if(!Number.isFinite(t))return;const prev=latest.get(x.station);if(!prev||t>new Date(prev.valid).getTime())latest.set(x.station,x);});
+ latest.forEach(x=>{const lat=numObs(x.lat),lon=numObs(x.lon);if(lat==null||lon==null)return;L.circleMarker([lat,lon],{radius:5,color:'#061522',weight:1.5,fillColor:'#8fe8f5',fillOpacity:.95}).bindTooltip(x.station+' · '+fmtTime(x.valid)+(x.tmpf!=null?' · '+x.tmpf.toFixed(1)+'°F':'' )).addTo(historicalObsLayer);});
+}
+function historicalRapDiagnostics(validTime){
+ if(!rapCaseData||!validTime)return null;
+ const target=new Date(validTime).getTime();let cycle=null,delta=Infinity;
+ rapCaseData.cycles.forEach(x=>{const d=Math.abs(new Date(x.valid_time).getTime()-target);if(d<delta){delta=d;cycle=x;}});
+ if(!cycle||delta>30*60*1000)return null;
+ const profile=cycle.sites&&cycle.sites['Central Lake'];if(!profile||!Array.isArray(profile.levels))return null;
+ const levels=profile.levels.filter(x=>x.temperature_k!=null&&x.relative_humidity_pct!=null&&x.height_m!=null);
+ if(!levels.length)return null;
+ const t850=levels.slice().sort((a,b)=>Math.abs(a.pressure_hpa-850)-Math.abs(b.pressure_hpa-850))[0];
+ const waterF=caseStudyWaterTempF,waterC=waterF==null?null:(waterF-32)*5/9;
+ const moist=levels.filter(x=>x.relative_humidity_pct>=80);
+ const dgz=levels.filter(x=>x.temperature_k-273.15<=-12&&x.temperature_k-273.15>=-18);
+ const dgzSat=dgz.filter(x=>x.relative_humidity_pct>=80);
+ const dgzMeanRH=dgz.length?dgz.reduce((a,x)=>a+x.relative_humidity_pct,0)/dgz.length:null;
+ const ordered=levels.slice().sort((a,b)=>a.height_m-b.height_m);let inversion=null;
+ for(let i=1;i<ordered.length;i++){const dz=ordered[i].height_m-ordered[i-1].height_m;if(dz>0){const rate=((ordered[i].temperature_k-ordered[i-1].temperature_k)/(dz))*1000;if(rate>0&&(!inversion||rate>inversion.rate))inversion={rate,base:ordered[i-1].height_m,top:ordered[i].height_m};}}
+ return {valid_time:cycle.valid_time,site:'Central Lake',delta850:waterC==null?NaN:waterC-(t850.temperature_k-273.15),moistLevels:moist.length,dgzTotal:dgz.length,dgzSaturated:dgzSat.length,dgzMeanRH,inversion};
+}
+
 let caseReviewActive=false,caseReviewFrames=[];
 async function loadCaseReview(){
  const hour=$('caseReviewCycle').value,day=Number(hour)>=18?'20261229':'20261230';
@@ -848,7 +929,12 @@ async function loadCaseReview(){
   if(!response.ok)throw Error('GitHub returned HTTP '+response.status);
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
-  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();loadRapCaseReview();
+  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();
+  // Preserve the current USGS mean as a fixed lake-temperature assumption for this one-off case.
+  const waterValue=parseFloat(($('waterTemp').textContent||'').replace(/[^0-9.+-]/g,''));
+  caseStudyWaterTempF=Number.isFinite(waterValue)?waterValue:null;
+  await loadRapCaseReview();
+  await loadHistoricalSurfaceObservations().catch(e=>{console.warn('Historical surface observations:',e);$('stationLayerStatus').textContent='Historical ASOS/AWOS unavailable: '+e.message;});
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
   $('mapLayerStatus').textContent='Historical GLWU · live layers paused';$('stationLayerStatus').textContent='Live observations hidden during historical replay.';
   const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
@@ -856,7 +942,7 @@ async function loadCaseReview(){
   renderWindForecast(0);
   $('caseReviewLead').textContent='F00';
   $('caseReviewMeta').textContent='Cycle '+data.cycle+' · generated '+data.generated_at+' · '+data.frame_count+' frames · '+data.archive_note;
-  $('caseReviewInfo').textContent='Review mode active. Step through forecast hours to examine archived wind vectors, directional fetch and the 5-of-6 ingredient screen. Note: this archive is GLWU surface wind only; RAP and live observations are not historical.';
+  $('caseReviewInfo').textContent='Historical replay combines archived GLWU winds, matching hourly RAP profiles, and IEM ASOS/AWOS observations. Current USGS lake temperature is held fixed as a case-study assumption. Missing reports are not substituted with live data.';
   $('caseReviewStatus').textContent='Loaded · '+data.cycle;
  }catch(err){$('caseReviewStatus').textContent='Archive load failed';$('caseReviewMeta').textContent=err.message;}
 }
