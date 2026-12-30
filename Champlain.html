@@ -524,17 +524,23 @@ function renderWindForecast(hour){
   const obs=historicalObservationAt(validTime);
   const waterF=caseStudyWaterTempF;
   const airF=obs&&Number.isFinite(obs.tmpf)?obs.tmpf:null;
+  // Recompute archive lake–air contrast from the nearest valid KBTV report at every selected timestep.
+  // Clear stale live values whenever no time-matched historical report exists.
+  $('waterTemp').textContent=waterF!=null?waterF.toFixed(1)+' °F':'—';
+  $('waterTime').textContent=waterF!=null?'Fixed archive assumption · 40°F':'Unavailable';
   if(waterF!=null&&airF!=null){
-   const deltaF=waterF-airF,deltaC=deltaF*5/9;
+   const deltaF=waterF-airF;
    $('contrast').textContent=(deltaF>=0?'+':'')+deltaF.toFixed(1)+'°F';
    $('contrastCard').className='metric '+(deltaF>=10?'risk-green':'risk-yellow');
    $('airTemp').textContent=airF.toFixed(1)+' °F';
    $('airTime').textContent='Historical '+obs.station+' · IEM · '+fmtTime(obs.valid);
-   $('waterTemp').textContent=waterF.toFixed(1)+' °F';
-   $('waterTime').textContent='Fixed archive assumption · 40°F';
-   $('headline').textContent='Historical lake–air contrast uses '+obs.station+' at '+fmtTime(obs.valid)+' and fixed '+waterF.toFixed(1)+'°F USGS water temperature.';
+   $('headline').textContent='Historical lake–air contrast: fixed '+waterF.toFixed(1)+'°F lake water minus '+airF.toFixed(1)+'°F '+obs.station+' air at '+fmtTime(obs.valid)+' = '+(deltaF>=0?'+':'')+deltaF.toFixed(1)+'°F.';
   }else{
-   $('contrast').textContent='—';$('headline').textContent='Historical surface contrast unavailable: '+(airF==null?'no matching KBTV observation':'fixed lake-water temperature unavailable')+'.';
+   $('contrast').textContent='—';
+   $('contrastCard').className='metric risk-yellow';
+   $('airTemp').textContent='—';
+   $('airTime').textContent='No matching KBTV report near selected replay time';
+   $('headline').textContent='Historical surface contrast unavailable: '+(airF==null?'no matching KBTV observation within 60 minutes of this replay timestep':'fixed lake-water temperature unavailable')+'.';
   }
   $('modelAgreementStatus').textContent='Not used';
   $('modelAgreementText').textContent='HRRR is not used in this fixed historical case; the archived RAP analysis is the environmental profile source.';
