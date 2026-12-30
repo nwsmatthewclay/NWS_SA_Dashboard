@@ -87,6 +87,12 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
 @keyframes champlain-spin{to{transform:rotate(360deg)}}
 @media(max-width:600px){.loading-indicator{font-size:10px}}
 
+/* Archive workspace is hidden during normal operations and opened on demand. */
+#caseReviewPanel,#caseStudyWorkspace{display:none}
+body.archive-mode #caseReviewPanel,body.archive-mode #caseStudyWorkspace{display:block}
+#archiveModeToggle{font-weight:800;letter-spacing:.02em;border-color:#4c91a8;background:linear-gradient(135deg,#153e55,#1b5368);padding:8px 13px}
+body.archive-mode #archiveModeToggle{border-color:var(--gold);color:var(--gold);background:#3b321b}
+
 /* Historical case-study workspace */
 .case-study-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:12px;margin-top:12px}
 .case-study-card{background:#081827;border:1px solid #1b354a;border-radius:11px;padding:13px;min-width:0}
@@ -117,7 +123,7 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
 <body>
 <header>
  <div class="brand"><div class="mark" aria-hidden="true">≋</div><div><h1>CHAMPLAIN <span style="color:var(--cyan)">/</span> LAKE-EFFECT LAB</h1><p>Lake-induced cloud & snow diagnostics · NWS Burlington CWA</p></div></div>
- <div class="righthead"><div>EXPERIMENTAL WORKBENCH</div><div style="display:flex;align-items:center;justify-content:flex-end;gap:10px"><span class="loading-indicator" id="pageLoading"><span class="loading-spinner" aria-hidden="true"></span><span id="loadingLabel">Loading data…</span></span><strong id="updated">Connecting to observations…</strong></div><div>All times UTC unless noted</div></div>
+ <div class="righthead"><div style="display:flex;align-items:center;justify-content:flex-end;gap:12px"><button id="archiveModeToggle" type="button" aria-pressed="false">Archive Mode</button><span>EXPERIMENTAL WORKBENCH</span></div><div style="display:flex;align-items:center;justify-content:flex-end;gap:10px"><span class="loading-indicator" id="pageLoading"><span class="loading-spinner" aria-hidden="true"></span><span id="loadingLabel">Loading data…</span></span><strong id="updated">Connecting to observations…</strong></div><div>All times UTC unless noted</div></div>
 </header>
 <main>
  <section class="panel" id="caseReviewPanel" style="border-color:#397d91">
@@ -933,6 +939,19 @@ $('caseNoteExport')?.addEventListener('click',()=>{const blob=new Blob([JSON.str
 document.querySelectorAll('.case-check').forEach(x=>x.addEventListener('change',updateCaseChecklist));
 window.addEventListener('resize',()=>{if(caseReviewActive)caseStudyCanvasDraw();});
 loadCaseNotes();updateCaseChecklist();
+
+function setArchiveMode(enabled){
+ document.body.classList.toggle('archive-mode',!!enabled);
+ const button=$('archiveModeToggle');
+ if(button){button.textContent=enabled?'Exit Archive Mode':'Archive Mode';button.setAttribute('aria-pressed',enabled?'true':'false');}
+ if(!enabled&&caseReviewActive)returnToLiveForecast();
+ if(enabled){
+  $('caseReviewInfo').textContent='Archive mode is open. Choose a GLWU cycle and load it to begin the historical replay; operational feeds remain separate.';
+  $('caseReviewStatus').textContent='Archive ready';
+  $('caseReviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+ }
+}
+$('archiveModeToggle')?.addEventListener('click',()=>setArchiveMode(!document.body.classList.contains('archive-mode')));
 
 function stepCaseReview(){
  if(!caseReviewActive)return;
