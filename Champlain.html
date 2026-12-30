@@ -561,6 +561,7 @@ function renderWindForecast(hour){
    $('windDetail').textContent='Historical '+obs.station+' · '+fmtTime(obs.valid)+(obs.gust!=null?' · gust '+(obs.gust*1.15078).toFixed(1)+' mph':'');
   }
   updateLakeEffectCorridor(meanDir,vectorSpeed,meanSpeed,axisPct,frame.forecast_hour);
+  renderHistoricalTemperatureSeries();
  }else{
   renderModelAgreement(glwuRegional,frame.valid_time||null);
   getRap(requestedHour,false).then(()=>renderTimeConsistency(frame.valid_time||null));
