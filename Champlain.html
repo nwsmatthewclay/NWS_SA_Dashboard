@@ -188,6 +188,10 @@ body.archive-mode #archiveModeToggle{border-color:var(--gold);color:var(--gold);
      <h3>Lake wind evolution · archived GLWU</h3>
      <p>Hourly summaries are calculated from the complete valid GLWU grid in each archived frame. These are surface-wind diagnostics, not observed snowband or snowfall measurements.</p>
      <canvas id="caseStudyWindChart" class="case-study-chart" aria-label="Archived GLWU mean wind speed and direction by forecast hour"></canvas>
+     <h3 style="margin-top:18px">KBTV air temperature & lake–air ΔT · historical IEM</h3>
+     <p>Each point uses the nearest historical KBTV ASOS report within 60 minutes of that archived GLWU valid time. Lake temperature is the fixed 40°F case-study assumption.</p>
+     <canvas id="caseStudyTempChart" class="case-study-chart" aria-label="Historical KBTV air temperature and lake-air temperature difference by replay hour"></canvas>
+     <div class="case-study-table-wrap"><table class="case-study-table"><thead><tr><th>Replay hour</th><th>Valid time</th><th>KBTV obs time</th><th>Air temp</th><th>Lake–air ΔT</th></tr></thead><tbody id="caseStudyTempRows"><tr><td colspan="5">Load historical surface observations to populate the temperature series.</td></tr></tbody></table></div>
      <div class="case-study-table-wrap"><table class="case-study-table"><thead><tr><th>Lead</th><th>Valid time</th><th>Mean wind</th><th>Vector wind</th><th>Direction</th><th>Coherence</th><th>Grid pts</th></tr></thead><tbody id="caseStudyWindRows"><tr><td colspan="7">Load an archived cycle to populate the hourly diagnostics.</td></tr></tbody></table></div>
     </div>
     <div class="case-study-card">
@@ -951,7 +955,8 @@ async function loadCaseReview(){
   // Fixed case-study assumption for this archive replay: lake surface temperature = 40°F.
   caseStudyWaterTempF=40;
   await loadRapCaseReview();
-  await loadHistoricalSurfaceObservations().catch(e=>{console.warn('Historical surface observations:',e);$('stationLayerStatus').textContent='Historical ASOS/AWOS unavailable: '+e.message;});
+  await loadHistoricalSurfaceObservations().catch(e=>{console.warn('Historical surface observations:',e);
+   renderHistoricalTemperatureSeries();$('stationLayerStatus').textContent='Historical ASOS/AWOS unavailable: '+e.message;});
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
   $('mapLayerStatus').textContent='Historical GLWU · live layers paused';$('stationLayerStatus').textContent='Live observations hidden during historical replay.';
   const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
@@ -1038,6 +1043,29 @@ function caseStudyCanvasDraw(){
  rows.forEach((r,i)=>{c.fillStyle='#72e2e8';c.beginPath();c.arc(x(i),y(r.s.mean),3,0,Math.PI*2);c.fill();if(i===0||i===rows.length-1||i%4===0){c.fillStyle='#9bbcc7';c.fillText('F'+String(r.f.forecast_hour).padStart(2,'0'),x(i)-11,top+ph+17);}});
  c.fillStyle='#ffd166';c.fillText('Direction (° from)',w-112,11);
  rows.forEach((r,i)=>{if(!Number.isFinite(r.s.dir))return;const yy=top+ph*(1-r.s.dir/360);c.fillStyle='#ffd166';c.beginPath();c.arc(x(i),yy,2.2,0,Math.PI*2);c.fill();});
+}
+function historicalTemperatureSeries(){
+ return (caseReviewFrames||[]).slice().sort((a,b)=>Number(a.forecast_hour)-Number(b.forecast_hour)).map(frame=>{
+  const obs=historicalObservationAt(frame.valid_time),airF=obs&&Number.isFinite(obs.tmpf)?obs.tmpf:null;
+  return {hour:Number(frame.forecast_hour),valid:frame.valid_time||null,obs,airF,deltaF:airF==null?null:40-airF};
+ });
+}
+function renderHistoricalTemperatureSeries(){
+ const canvas=$('caseStudyTempChart'),body=$('caseStudyTempRows');if(!canvas||!body)return;
+ const rows=historicalTemperatureSeries(),valid=rows.filter(r=>r.airF!=null);
+ body.innerHTML=rows.length?rows.map(r=>'<tr><td>F'+String(r.hour).padStart(2,'0')+'</td><td>'+(r.valid?fmtTime(r.valid):'—')+'</td><td>'+(r.obs?fmtTime(r.obs.valid):'No matching report')+'</td><td>'+(r.airF==null?'—':r.airF.toFixed(1)+'°F')+'</td><td>'+(r.deltaF==null?'—':(r.deltaF>=0?'+':'')+r.deltaF.toFixed(1)+'°F')+'</td></tr>').join(''):'<tr><td colspan="5">No replay frames loaded.</td></tr>';
+ $('srcObs').textContent=valid.length?'AVAILABLE':'NO MATCHES';$('srcObsDetail').textContent=historicalObsRows.length+' IEM reports loaded · '+valid.length+'/'+rows.length+' replay hours matched to KBTV';
+ const w=canvas.clientWidth||600,h=canvas.clientHeight||210,dpr=window.devicePixelRatio||1;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const left=42,right=42,top=20,bottom=30,pw=w-left-right,ph=h-top-bottom;ctx.font='10px system-ui';ctx.fillStyle='#9bbcc7';ctx.strokeStyle='#24465a';ctx.lineWidth=1;
+ if(!valid.length){ctx.fillText('No matching historical KBTV temperatures for these replay hours.',12,28);return;}
+ const lo=Math.floor(Math.min(...valid.map(r=>r.airF),40)-2),hi=Math.ceil(Math.max(...valid.map(r=>r.airF),40)+2),x=i=>left+(rows.length<=1?pw/2:pw*i/(rows.length-1)),y=v=>top+ph*(hi-v)/(hi-lo);
+ for(let k=0;k<=4;k++){const yy=top+ph*k/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+pw,yy);ctx.stroke();ctx.fillText((hi-(hi-lo)*k/4).toFixed(0)+'°',3,yy+3);}
+ ctx.fillText('°F',5,11);ctx.fillText('Air temperature (cyan) · fixed lake water 40°F (gold)',left,11);
+ const draw=(key,color)=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let started=false;rows.forEach((r,i)=>{const v=key==='water'?40:r.airF;if(v==null){started=false;return;}if(started)ctx.lineTo(x(i),y(v));else{ctx.moveTo(x(i),y(v));started=true;}});ctx.stroke();rows.forEach((r,i)=>{const v=key==='water'?40:r.airF;if(v==null)return;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(i),y(v),2.8,0,Math.PI*2);ctx.fill();});};
+ draw('water','#ffd166');draw('air','#72e2e8');
+ rows.forEach((r,i)=>{if(i===0||i===rows.length-1||i%3===0){ctx.fillStyle='#9bbcc7';ctx.fillText('F'+String(r.hour).padStart(2,'0'),x(i)-10,top+ph+17);}});
+ const selected=Number($('caseReviewHour')?.value),si=rows.findIndex(r=>r.hour===selected);if(si>=0){ctx.strokeStyle='#ffffffaa';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(x(si),top);ctx.lineTo(x(si),top+ph);ctx.stroke();ctx.setLineDash([]);}
 }
 function renderCaseStudyArchive(){
  const frames=caseReviewFrames||[],rows=frames.slice().sort((a,b)=>Number(a.forecast_hour)-Number(b.forecast_hour));
