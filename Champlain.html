@@ -466,13 +466,20 @@ function rayPolygonIntersections(origin,bearing,poly){
  return hits.sort((a,b)=>a-b);
 }
 function directionalLakeSpan(origin,bearing){
- // Use the outer lake-boundary extent along the wind ray. Taking the full
- // min-to-max span intentionally bridges islands, narrow peninsulas and
- // small shoreline interruptions instead of resetting fetch at each edge.
+ // Fetch is the continuous water-path chord from the upwind outer shore
+ // to the downwind outer shore. Use the nearest outer-boundary crossing on
+ // either side of a point within the lake. Island interruptions do not reset
+ // the path because only the lake polygon's exterior ring is used (holes /
+ // island rings are deliberately excluded from lakeFetchRings).
+ const rings=lakeFetchRings.length?lakeFetchRings:[shore];
+ if(lakeFetchRings.length&&!lakeFetchRings.some(ring=>pointInFetchRing(origin,ring)))return null;
  const hits=rayPolygonIntersections(origin,bearing,shore);
  if(hits.length<2)return null;
- const first=hits[0],last=hits[hits.length-1],span=last-first;
- return Number.isFinite(span)&&span>0?{first,last,span}:null;
+ const upwind=hits.filter(x=>x<0).sort((a,b)=>b-a)[0];
+ const downwind=hits.filter(x=>x>0).sort((a,b)=>a-b)[0];
+ if(!Number.isFinite(upwind)||!Number.isFinite(downwind))return null;
+ const span=downwind-upwind;
+ return Number.isFinite(span)&&span>0?{first:upwind,last:downwind,span}:null;
 }
 function getFetchGeometry(dir){
  if(!Number.isFinite(dir))return null;
@@ -506,10 +513,10 @@ function renderFetchGeometry(dir,fetchKm,axisPct,weightedFetch){
  });
  const valid=crossings.length?crossings.map(x=>x.km):[g.fetchKm],avg=valid.reduce((a,b)=>a+b,0)/valid.length;
  $('fetchGeometryStatus').textContent=valid.length+' transects · '+avg.toFixed(1)+' km mean';
- $('upwindShore').textContent=bearingName(dir)+' side';
- $('downwindShore').textContent=bearingName(g.downBearing)+' side';
+ $('upwindShore').textContent=bearingName(dir)+' shore';
+ $('downwindShore').textContent=bearingName(g.downBearing)+' shore';
  $('axisComponent').textContent=Math.round(axisPct)+'%';
- $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch uses the full outer shoreline span along each wind ray, bridging island/shoreline interruptions; five transects are weighted north-to-south (25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. VCGI shoreline polygon used when available; fallback outline otherwise.';
+ $('fetchGeometryNote').textContent='Upwind/downwind transect lines are hidden on the map. Fetch is the complete upwind-shore to downwind-shore water-path chord along each wind ray. Island interruptions do not reset the measurement; only the exterior lake shoreline bounds the fetch. Five in-lake transects are weighted north-to-south (25/20/30/15/10%). Sample spread: '+(weightedFetch?weightedFetch.spreadKm.toFixed(1)+' km':'unavailable')+'. VCGI shoreline polygon used when available; fallback outline otherwise.';
 }
 
 function clearLakeEffectCorridor(){
