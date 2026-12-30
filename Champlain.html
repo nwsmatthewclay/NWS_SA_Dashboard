@@ -500,18 +500,8 @@ async function loadWindForecast(){
 }
 function pointInFetchRing(point,ring){let inside=false;const x=point[1],y=point[0];for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][1],yi=ring[i][0],xj=ring[j][1],yj=ring[j][0];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi+1e-12)+xi))inside=!inside;}return inside;}
 function initMap(){if(!window.L)return;map=L.map('champlainMap').setView([44.25,-73.32],11);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors · Lake geometry: VCGI',subdomains:['a','b','c'],maxZoom:19}).addTo(map);const style={color:'#61d9ef',weight:2,fillColor:'#2c92b8',fillOpacity:.48};const fallback=()=>{const lake=L.polygon(shore,style).addTo(map).bindTooltip('Lake Champlain · approximate fallback shoreline');map.fitBounds(lake.getBounds().pad(.01),{maxZoom:11});map.setView([44.25,-73.32],11);};fetch('https://maps.vcgi.vermont.gov/arcgis/rest/services/VCGI_services/VCGI_BASEMAP_SP_v2/MapServer/26/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326&f=geojson',{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('VCGI HTTP '+r.status);return r.json()}).then(g=>{if(!g.features||!g.features.length)throw Error('No shoreline features');lakeFetchRings=[];for(const feature of g.features){const geom=feature.geometry;if(!geom||!geom.coordinates)continue;const polygons=geom.type==='Polygon'?[geom.coordinates]:geom.type==='MultiPolygon'?geom.coordinates:[];for(const polygon of polygons){if(polygon&&polygon[0]&&polygon[0].length>3)lakeFetchRings.push(polygon[0].map(p=>[Number(p[1]),Number(p[0])]));}}lakeFetchRings=lakeFetchRings.filter(ring=>pointInFetchRing([44.27,-73.32],ring));if(!lakeFetchRings.length)throw Error('VCGI shoreline has no polygon containing the Lake Champlain fetch origin');const lake=L.geoJSON(g,{style}).addTo(map).bindTooltip('Lake Champlain · VCGI 1:5,000 lake polygon');map.fitBounds(lake.getBounds().pad(.01),{maxZoom:11});map.setView([44.25,-73.32],11);$('healthBadge').title='VCGI shoreline loaded';}).catch(e=>{console.warn('VCGI shoreline unavailable; using approximate outline',e);fallback();});L.circleMarker([44.47,-73.15],{radius:5,color:'#fff',fillColor:'#ffd166',fillOpacity:1}).addTo(map).bindTooltip('KBTV · RAP reference');L.circleMarker([44.02,-73.43],{radius:5,color:'#fff',fillColor:'#63dfb0',fillOpacity:1}).addTo(map).bindTooltip('Valcour buoy area');}
-const champlainStations=[
- {id:'BTV',network:'VT_ASOS',name:'Burlington',lat:44.47,lon:-73.15},
- {id:'6B0',network:'VT_ASOS',name:'Middlebury',lat:43.9855,lon:-73.0955},
- {id:'MPV',network:'VT_ASOS',name:'Montpelier',lat:44.2035,lon:-72.5623},
- {id:'RUT',network:'VT_ASOS',name:'Rutland',lat:43.5294,lon:-72.9496},
- {id:'SLK',network:'NY_ASOS',name:'Saranac Lake',lat:44.3853,lon:-74.2062},
- {id:'PBG',network:'NY_ASOS',name:'Plattsburgh',lat:44.6509,lon:-73.4681},
- {id:'MSS',network:'NY_ASOS',name:'Massena',lat:44.9358,lon:-74.8458},
- {id:'EFK',network:'VT_ASOS',name:'Newport',lat:44.8888,lon:-72.2292},
- {id:'FSO',network:'VT_ASOS',name:'Highgate',lat:44.9403,lon:-73.0975},
- {id:'1V4',network:'VT_ASOS',name:'St. Johnsbury',lat:44.42,lon:-72.02}
-];
+const OBSERVATION_API='https://btv-observation-api.jusmessinwityah1.workers.dev';
+const CHAMPLAIN_ASOS_IDS=new Set(['BTV','6B0','MPV','RUT','SLK','PBG','MSS','EFK','FSO','1V4','MVL','VSF']);
 function safeObsText(v){return String(v==null?'—':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function obsValue(o,...keys){for(const k of keys){if(o&&o[k]!=null&&o[k]!==''&&o[k]!=='M')return o[k]}return null}
 function obsAgeMinutes(valid){const d=new Date(valid);return Number.isFinite(+d)?Math.max(0,(Date.now()-d.getTime())/60000):Infinity}
@@ -526,36 +516,48 @@ function stationMarkerHtml(station,o){
 function addStationPopup(marker,station,o){
  const valid=obsValue(o,'valid','valid_time','observation_time'),temp=obsValue(o,'tmpf','temp_f'),dew=obsValue(o,'dwpf','dewpoint_f'),wind=obsValue(o,'sknt','wind_speed_kt'),dir=obsValue(o,'drct','wind_dir'),gust=obsValue(o,'gust','gust_kt'),vis=obsValue(o,'vsby','visibility'),wx=stationWeatherLabel(o),metar=obsValue(o,'metar','raw');
  const age=obsAgeMinutes(valid),fresh=age<=90;
- const html='<div style="min-width:220px"><strong>'+safeObsText(station.name)+' · '+station.id+'</strong><div style="font-size:11px;margin-top:5px">'+safeObsText(valid||'Time unavailable')+(fresh?'':' · STALE')+'</div><hr><div>Temp: '+safeObsText(temp==null?'—':Number(temp).toFixed(0)+'°F')+' · Dew: '+safeObsText(dew==null?'—':Number(dew).toFixed(0)+'°F')+'</div><div>Wind: '+safeObsText(dir==null?'—':Math.round(Number(dir))+'°')+' at '+safeObsText(wind==null?'—':Math.round(Number(wind))+' kt')+(gust==null?'':' G'+Math.round(Number(gust)))+'</div><div>Visibility: '+safeObsText(vis==null?'—':vis+' mi')+'</div><div>Weather: '+safeObsText(wx)+'</div><div style="font-size:10px;margin-top:6px;max-width:280px;overflow-wrap:anywhere">'+safeObsText(metar||'Raw report unavailable')+'</div><div style="font-size:10px;color:#667;margin-top:5px">IEM ASOS/AWOS · '+(fresh?'recent observation':'older than 90 minutes')+'</div></div>';
+ const html='<div style="min-width:220px"><strong>'+safeObsText(station.name)+' · '+station.id+'</strong><div style="font-size:11px;margin-top:5px">'+safeObsText(valid||'Time unavailable')+(fresh?'':' · STALE')+'</div><hr><div>Temp: '+safeObsText(temp==null?'—':Number(temp).toFixed(0)+'°F')+' · Dew: '+safeObsText(dew==null?'—':Number(dew).toFixed(0)+'°F')+'</div><div>Wind: '+safeObsText(dir==null?'—':Math.round(Number(dir))+'°')+' at '+safeObsText(wind==null?'—':Math.round(Number(wind))+' kt')+(gust==null?'':' G'+Math.round(Number(gust)))+'</div><div>Visibility: '+safeObsText(vis==null?'—':vis+' mi')+'</div><div>Weather: '+safeObsText(wx)+'</div><div style="font-size:10px;margin-top:6px;max-width:280px;overflow-wrap:anywhere">'+safeObsText(metar||'Raw report unavailable')+'</div><div style="font-size:10px;color:#667;margin-top:5px">BTV Observation API · '+(fresh?'recent observation':'older than 90 minutes')+'</div></div>';
  marker.bindPopup(html);
 }
 async function loadSurfaceStations(){
  if(!map)return;
  if(stationLayer)map.removeLayer(stationLayer);
- const markers=[];
- const groups={};
- champlainStations.forEach(st=>{(groups[st.network]||(groups[st.network]=[])).push(st)});
- const results=await Promise.all(Object.entries(groups).map(async ([network,sites])=>{
-  const url='https://mesonet.agron.iastate.edu/json/current.py?network='+encodeURIComponent(network)+'&station='+encodeURIComponent(sites.map(x=>x.id).join(','))+'&_='+Date.now();
-  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error(network+' HTTP '+r.status);return r.json();
+ $('stationLayerStatus').textContent='Loading latest ASOS/AWOS reports from the BTV observation API…';
+ const elements=['temperature','dewpoint','wind_speed','wind_gust','wind_direction'];
+ const responses=await Promise.all(elements.map(async element=>{
+  const url=OBSERVATION_API+'/latest?element='+encodeURIComponent(element)+'&source='+encodeURIComponent('ASOS/AWOS')+'&_='+Date.now();
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw Error(element+' feed HTTP '+response.status);
+  const payload=await response.json();
+  return {element,rows:Array.isArray(payload.results)?payload.results:[]};
  }));
- const observations=[];
- results.forEach(payload=>{
-  const arr=Array.isArray(payload.data)?payload.data:Array.isArray(payload.observations)?payload.observations:payload.data?[payload.data]:[];
-  observations.push(...arr);
- });
- const byId=new Map(observations.map(o=>[String(obsValue(o,'station','stid','id')||'').toUpperCase(),o]));
- champlainStations.forEach(st=>{
-  const o=byId.get(st.id);
-  if(!o)return;
+ const stations=new Map();
+ for(const {element,rows} of responses){
+  for(const row of rows){
+   const raw=String(row.provider_station_id||row.station_id||'').toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/,'');
+   if(!CHAMPLAIN_ASOS_IDS.has(raw))continue;
+   if(!Number.isFinite(Number(row.latitude))||!Number.isFinite(Number(row.longitude)))continue;
+   const key=raw;
+   if(!stations.has(key))stations.set(key,{id:raw,name:row.station_name||raw,lat:Number(row.latitude),lon:Number(row.longitude),values:{}});
+   const st=stations.get(key),stamp=Date.parse(row.observation_time||'');
+   const prior=st.values[element],priorStamp=prior?Date.parse(prior.observation_time||''):-Infinity;
+   if(!prior||stamp>=priorStamp)st.values[element]=row;
+  }
+ }
+ const markers=[];
+ for(const st of stations.values()){
+  const get=(key)=>st.values[key]?.value??null;
+  const timeRows=Object.values(st.values).map(x=>x.observation_time).filter(Boolean).sort();
+  const o={tmpf:get('temperature'),dwpf:get('dewpoint'),sknt:get('wind_speed'),gust:get('wind_gust'),drct:get('wind_direction'),valid:timeRows[timeRows.length-1],source:'BTV Observation API'};
   const marker=L.marker([st.lat,st.lon],{icon:L.divIcon({className:'asos-marker',html:stationMarkerHtml(st,o),iconSize:[42,25],iconAnchor:[21,12]})});
   addStationPopup(marker,st,o);markers.push(marker);
- });
+ }
  stationLayer=L.layerGroup(markers);
  if($('stationToggle').checked)stationLayer.addTo(map);
  const count=markers.length;
- $('stationLayerStatus').textContent=count+' of '+champlainStations.length+' stations reporting · IEM current ASOS/AWOS · refreshes every 5 min';
+ $('stationLayerStatus').textContent=count+' of '+CHAMPLAIN_ASOS_IDS.size+' configured ASOS/AWOS sites reporting · BTV observation API (Synoptic/IEM ingestion) · refreshes every 5 min';
  $('mapLayerStatus').textContent='Radar + '+count+' stations';
+ if(!count)throw Error('No matching ASOS/AWOS stations returned. Check the observation API archive and station inventory.');
  return count;
 }
 function initOperationalLayers(){
