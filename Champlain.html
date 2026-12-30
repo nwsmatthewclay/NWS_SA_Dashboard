@@ -882,7 +882,7 @@ async function fetchRapCaseJson(){
  if(!api.ok)throw Error('Raw endpoint failed ('+rawError.message+'); GitHub API fallback HTTP '+api.status);
  const file=await api.json();
  if(!file.content)throw Error('GitHub API returned no file content');
- const binary=atob(file.content.replace(/\\s/g,''));
+ const binary=atob(file.content.replace(/\s/g,''));
  const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
  return JSON.parse(new TextDecoder().decode(bytes));
 }
