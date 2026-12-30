@@ -531,7 +531,7 @@ function renderWindForecast(hour){
    $('airTemp').textContent=airF.toFixed(1)+' °F';
    $('airTime').textContent='Historical '+obs.station+' · IEM · '+fmtTime(obs.valid);
    $('waterTemp').textContent=waterF.toFixed(1)+' °F';
-   $('waterTime').textContent='Fixed case-study water temperature · current USGS value';
+   $('waterTime').textContent='Fixed archive assumption · 40°F';
    $('headline').textContent='Historical lake–air contrast uses '+obs.station+' at '+fmtTime(obs.valid)+' and fixed '+waterF.toFixed(1)+'°F USGS water temperature.';
   }else{
    $('contrast').textContent='—';$('headline').textContent='Historical surface contrast unavailable: '+(airF==null?'no matching KBTV observation':'fixed lake-water temperature unavailable')+'.';
@@ -934,11 +934,8 @@ async function loadCaseReview(){
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
   caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();
-  // Refresh the USGS mean before freezing the case-study lake temperature; page startup may still be in progress.
-  try{
-   const waterResult=await getWaterUSGS();
-   caseStudyWaterTempF=waterResult&&Number.isFinite(waterResult.f)?waterResult.f:null;
-  }catch(waterError){caseStudyWaterTempF=null;console.warn('Archive lake temperature unavailable:',waterError);}
+  // Fixed case-study assumption for this archive replay: lake surface temperature = 40°F.
+  caseStudyWaterTempF=40;
   await loadRapCaseReview();
   await loadHistoricalSurfaceObservations().catch(e=>{console.warn('Historical surface observations:',e);$('stationLayerStatus').textContent='Historical ASOS/AWOS unavailable: '+e.message;});
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
@@ -948,7 +945,7 @@ async function loadCaseReview(){
   renderWindForecast(0);
   $('caseReviewLead').textContent='F00';
   $('caseReviewMeta').textContent='Cycle '+data.cycle+' · generated '+data.generated_at+' · '+data.frame_count+' frames · '+data.archive_note;
-  $('caseReviewInfo').textContent='Historical replay combines archived GLWU winds, matching hourly RAP profiles, and IEM ASOS/AWOS observations. Current USGS lake temperature is held fixed as a case-study assumption. Missing reports are not substituted with live data.';
+  $('caseReviewInfo').textContent='Historical replay combines archived GLWU winds, matching hourly RAP profiles, and IEM ASOS/AWOS observations. Lake temperature is fixed at 40°F as a case-study assumption. Missing reports are not substituted with live data.';
   $('caseReviewStatus').textContent='Loaded · '+data.cycle;
  }catch(err){$('caseReviewStatus').textContent='Archive load failed';$('caseReviewMeta').textContent=err.message;}
 }
