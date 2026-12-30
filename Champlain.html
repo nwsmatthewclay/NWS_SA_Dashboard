@@ -520,7 +520,7 @@ function renderWindForecast(hour){
  if(caseReviewActive){
   const validTime=frame.valid_time||null;
   drawHistoricalStations(validTime);
-  const env=historicalRapDiagnostics(validTime);
+  renderHistoricalRapEnvironment(validTime);
   const obs=historicalObservationAt(validTime);
   const waterF=caseStudyWaterTempF;
   const airF=obs&&Number.isFinite(obs.tmpf)?obs.tmpf:null;
@@ -535,18 +535,6 @@ function renderWindForecast(hour){
    $('headline').textContent='Historical lake–air contrast uses '+obs.station+' at '+fmtTime(obs.valid)+' and fixed '+waterF.toFixed(1)+'°F USGS water temperature.';
   }else{
    $('contrast').textContent='—';$('headline').textContent='Historical surface contrast unavailable: '+(airF==null?'no matching KBTV observation':'fixed lake-water temperature unavailable')+'.';
-  }
-  if(env){
-   $('envTag').textContent='Lake–850 ΔT '+env.delta850.toFixed(1)+'°C';
-   $('envBar').style.width=Math.max(0,Math.min(100,env.delta850/18*100))+'%';
-   $('envText').textContent='Historical RAP · Central Lake profile · '+fmtTime(env.valid_time)+'. Lake − 850-hPa ΔT '+env.delta850.toFixed(1)+'°C using fixed '+(waterF==null?'unavailable':waterF.toFixed(1)+'°F')+' lake water. RH ≥80%: '+env.moistLevels+' levels. DGZ (−12 to −18°C): saturated '+env.dgzSaturated+'/'+env.dgzTotal+' levels; mean RH '+(env.dgzMeanRH==null?'—':env.dgzMeanRH.toFixed(0)+'%')+'. '+(env.inversion?'Sampled inversion '+env.inversion.rate.toFixed(1)+'°C/km near '+Math.round(env.inversion.base)+'–'+Math.round(env.inversion.top)+' m.':'No sampled inversion detected.')+' RAP analysis is an hourly environmental proxy, not a cloud observation.';
-   $('timeConsistencyStatus').textContent='RAP / GLWU matched';
-   $('timeConsistencyText').textContent='GLWU '+fmtTime(validTime)+' matched to RAP '+fmtTime(env.valid_time)+' · '+env.site+'.';
-  }else{
-   $('envTag').textContent='Historical RAP unavailable';$('envBar').style.width='0%';
-   $('envText').textContent='No RAP analysis within 30 minutes of this GLWU valid time. Environmental screening withheld.';
-   $('timeConsistencyStatus').textContent='RAP unavailable';
-   $('timeConsistencyText').textContent='No matching archived RAP cycle for '+(validTime?fmtTime(validTime):'selected frame')+'.';
   }
   $('modelAgreementStatus').textContent='Not used';
   $('modelAgreementText').textContent='HRRR is not used in this fixed historical case; the archived RAP analysis is the environmental profile source.';
@@ -902,23 +890,31 @@ function drawHistoricalStations(validTime){
  chosen.forEach(x=>{const lat=numObs(x.lat),lon=numObs(x.lon);if(lat==null||lon==null)return;const age=Number.isFinite(target)?Math.abs(new Date(x.valid).getTime()-target):Infinity;if(Number.isFinite(target)&&age>45*60*1000)return;const st={id:x.station,name:x.station,lat,lon};const o={tmpf:x.tmpf,dwpf:x.dwpf,sknt:x.sknt,gust:x.gust,drct:x.drct,vsby:x.vsby,wxString:x.wxcodes||null,metar:x.metar||null,valid:x.valid,source:'IEM historical ASOS/AWOS'};const marker=L.marker([lat,lon],{icon:L.divIcon({className:'asos-marker',html:stationMarkerHtml(st,o),iconSize:[42,25],iconAnchor:[21,12]})});addStationPopup(marker,st,o);marker.addTo(historicalObsLayer);});
  if($('stationToggle').checked)historicalObsLayer.addTo(map);
 }
-function historicalRapDiagnostics(validTime){
- if(!rapCaseData||!validTime)return null;
- const target=new Date(validTime).getTime();let cycle=null,delta=Infinity;
- rapCaseData.cycles.forEach(x=>{const d=Math.abs(new Date(x.valid_time).getTime()-target);if(d<delta){delta=d;cycle=x;}});
- if(!cycle||delta>30*60*1000)return null;
- const profile=cycle.sites&&cycle.sites['Central Lake'];if(!profile||!Array.isArray(profile.levels))return null;
- const levels=profile.levels.filter(x=>x.temperature_k!=null&&x.relative_humidity_pct!=null&&x.height_m!=null);
+function historicalRapDiagnostics(){
+ if(!rapCaseData||!$('rapCaseTime')||!$('rapCaseSite'))return null;
+ const cycle=rapCaseData.cycles[Number($('rapCaseTime').value)],site=$('rapCaseSite').value;
+ if(!cycle||!cycle.sites||!cycle.sites[site])return null;
+ const profile=cycle.sites[site];if(!Array.isArray(profile.levels))return null;
+ const levels=profile.levels.filter(x=>x.temperature_k!=null&&x.relative_humidity_pct!=null&&x.height_m!=null&&x.pressure_hpa!=null);
  if(!levels.length)return null;
  const t850=levels.slice().sort((a,b)=>Math.abs(a.pressure_hpa-850)-Math.abs(b.pressure_hpa-850))[0];
  const waterF=caseStudyWaterTempF,waterC=waterF==null?null:(waterF-32)*5/9;
- const moist=levels.filter(x=>x.relative_humidity_pct>=80);
- const dgz=levels.filter(x=>x.temperature_k-273.15<=-12&&x.temperature_k-273.15>=-18);
- const dgzSat=dgz.filter(x=>x.relative_humidity_pct>=80);
+ const moist=levels.filter(x=>x.relative_humidity_pct>=80),dgz=levels.filter(x=>x.temperature_k-273.15<=-12&&x.temperature_k-273.15>=-18),dgzSat=dgz.filter(x=>x.relative_humidity_pct>=80);
  const dgzMeanRH=dgz.length?dgz.reduce((a,x)=>a+x.relative_humidity_pct,0)/dgz.length:null;
  const ordered=levels.slice().sort((a,b)=>a.height_m-b.height_m);let inversion=null;
- for(let i=1;i<ordered.length;i++){const dz=ordered[i].height_m-ordered[i-1].height_m;if(dz>0){const rate=((ordered[i].temperature_k-ordered[i-1].temperature_k)/(dz))*1000;if(rate>0&&(!inversion||rate>inversion.rate))inversion={rate,base:ordered[i-1].height_m,top:ordered[i].height_m};}}
- return {valid_time:cycle.valid_time,site:'Central Lake',delta850:waterC==null?NaN:waterC-(t850.temperature_k-273.15),moistLevels:moist.length,dgzTotal:dgz.length,dgzSaturated:dgzSat.length,dgzMeanRH,inversion};
+ for(let i=1;i<ordered.length;i++){const dz=ordered[i].height_m-ordered[i-1].height_m;if(dz>0){const rate=((ordered[i].temperature_k-ordered[i-1].temperature_k)/dz)*1000;if(rate>0&&(!inversion||rate>inversion.rate))inversion={rate,base:ordered[i-1].height_m,top:ordered[i].height_m};}}
+ return {valid_time:cycle.valid_time,site,grid_lat:profile.grid_lat,grid_lon:profile.grid_lon,delta850:waterC==null?NaN:waterC-(t850.temperature_k-273.15),moistLevels:moist.length,dgzTotal:dgz.length,dgzSaturated:dgzSat.length,dgzMeanRH,inversion};
+}
+function renderHistoricalRapEnvironment(glwuValidTime){
+ const env=historicalRapDiagnostics(),waterF=caseStudyWaterTempF;
+ if(!env){$('envTag').textContent='Historical RAP unavailable';$('envBar').style.width='0%';$('envText').textContent='Selected RAP profile is unavailable; environmental screening withheld.';$('timeConsistencyStatus').textContent='RAP unavailable';$('timeConsistencyText').textContent='No usable profile for the selected RAP time and location.';return;}
+ const delta=env.delta850;
+ $('envTag').textContent=Number.isFinite(delta)?'Lake–850 ΔT '+delta.toFixed(1)+'°C':'Lake–850 ΔT unavailable';
+ $('envBar').style.width=Number.isFinite(delta)?Math.max(0,Math.min(100,delta/18*100))+'%':'0%';
+ $('envText').textContent='Historical RAP · '+env.site+' profile · '+fmtTime(env.valid_time)+'. Lake − 850-hPa ΔT '+(Number.isFinite(delta)?delta.toFixed(1)+'°C':'unavailable')+' using fixed '+(waterF==null?'unavailable':waterF.toFixed(1)+'°F')+' lake water. RH ≥80%: '+env.moistLevels+' levels. DGZ (−12 to −18°C): saturated '+env.dgzSaturated+'/'+env.dgzTotal+' levels; mean RH '+(env.dgzMeanRH==null?'—':env.dgzMeanRH.toFixed(0)+'%')+'. '+(env.inversion?'Sampled inversion '+env.inversion.rate.toFixed(1)+'°C/km near '+Math.round(env.inversion.base)+'–'+Math.round(env.inversion.top)+' m.':'No sampled inversion detected.')+' RAP analysis is an hourly environmental proxy, not a cloud observation.';
+ $('timeConsistencyStatus').textContent='RAP selection active';
+ const offset=glwuValidTime?Math.round((new Date(env.valid_time)-new Date(glwuValidTime))/60000):null;
+ $('timeConsistencyText').textContent='Selected RAP '+fmtTime(env.valid_time)+' · '+env.site+' ('+env.grid_lat+', '+env.grid_lon+'). '+(glwuValidTime?'GLWU '+fmtTime(glwuValidTime):'GLWU time unavailable')+(offset==null?'':'; RAP − GLWU '+(offset>0?'+':'')+offset+' min')+'. RAP selectors control these environmental diagnostics.';
 }
 
 let caseReviewActive=false,caseReviewFrames=[];
@@ -993,6 +989,7 @@ function renderRapCaseProfile(){
  const rows=(profile?.levels||[]).slice().sort((a,b)=>b.pressure_hpa-a.pressure_hpa);
  $('rapCaseRows').innerHTML=rows.length?rows.map(p=>{const w=rapWind(p.u_wind_ms,p.v_wind_ms),h=p.height_m==null?'—':Math.round(p.height_m)+' m',rh=p.relative_humidity_pct==null?'—':Math.round(p.relative_humidity_pct)+'%';return '<tr><td>'+p.pressure_hpa+'</td><td>'+rapC(p.temperature_k)+'</td><td>'+rapC(p.dewpoint_k)+'</td><td>'+rh+'</td><td>'+w.speed+'</td><td>'+w.dir+'</td><td>'+h+'</td></tr>';}).join(''):'<tr><td colspan="7">No profile levels decoded for this point/time.</td></tr>';
  $('rapCaseStatus').textContent=site+' · valid '+fmtTime(cycle.valid_time)+' · gridpoint '+profile.grid_lat+', '+profile.grid_lon;
+ if(caseReviewActive)renderHistoricalRapEnvironment((caseReviewFrames.find(x=>Number(x.forecast_hour)===Number($('caseReviewHour').value))||{}).valid_time||null);
 }
 function caseFrameSummary(frame){
  const pts=(frame&&Array.isArray(frame.points)?frame.points:[]).filter(p=>{
