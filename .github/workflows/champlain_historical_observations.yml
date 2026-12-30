@@ -1,0 +1,73 @@
+name: Archive Champlain Historical ASOS-AWOS Observations
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Start time (UTC ISO-8601)"
+        required: true
+        default: "2026-12-29T18:00:00Z"
+        type: string
+      end:
+        description: "End time (UTC ISO-8601)"
+        required: true
+        default: "2026-12-30T07:00:00Z"
+        type: string
+      output:
+        description: "Repository output path"
+        required: true
+        default: "archive/champlain/2026-12-29_30/observations/asos_awos_observations.json"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: champlain-observation-archive
+  cancel-in-progress: false
+
+jobs:
+  archive-observations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Retrieve historical ASOS/AWOS observations
+        run: >-
+          python scripts/champlain_case_review/fetch_historical_observations.py
+          --start "${{ inputs.start }}"
+          --end "${{ inputs.end }}"
+          --output "${{ inputs.output }}"
+      - name: Validate JSON archive
+        run: |
+          python - <<'PY'
+          import json, os
+          p=os.environ["OUTPUT_PATH"]
+          d=json.load(open(p))
+          assert d["report_count"] > 0
+          assert any(x["station"].upper() in ("BTV","KBTV") and x.get("tmpf") not in ("","M","T") for x in d["observations"])
+          print(f"Validated {d['report_count']} observations; stations: {', '.join(d['stations_returned'])}")
+          PY
+        env:
+          OUTPUT_PATH: ${{ inputs.output }}
+      - name: Commit archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${{ inputs.output }}"
+          git commit -m "Archive Champlain historical ASOS/AWOS observations" || echo "No changes to commit"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 3))
+          done
+          echo "Unable to push observation archive after retries."
+          exit 1
