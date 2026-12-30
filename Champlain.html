@@ -86,6 +86,32 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
 .loading-spinner{width:14px;height:14px;border:2px solid #72e2e840;border-top-color:var(--cyan);border-radius:50%;animation:champlain-spin .75s linear infinite;flex:0 0 auto}
 @keyframes champlain-spin{to{transform:rotate(360deg)}}
 @media(max-width:600px){.loading-indicator{font-size:10px}}
+
+/* Historical case-study workspace */
+.case-study-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:12px;margin-top:12px}
+.case-study-card{background:#081827;border:1px solid #1b354a;border-radius:11px;padding:13px;min-width:0}
+.case-study-card h3{margin:0 0 8px;font-size:13px}
+.case-study-card p{font-size:11px;color:var(--muted);margin:6px 0}
+.case-study-chart{width:100%;height:210px;display:block;background:#061522;border:1px solid #1b354a;border-radius:8px}
+.case-study-table-wrap{max-height:250px;overflow:auto;margin-top:8px}
+.case-study-table{width:100%;border-collapse:collapse;font-size:11px}
+.case-study-table th,.case-study-table td{padding:7px 6px;border-bottom:1px solid #20374a;text-align:left;white-space:nowrap}
+.case-study-table th{position:sticky;top:0;background:#10283c;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.case-study-table td:last-child{text-align:right}
+.archive-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.archive-source{padding:9px;border:1px solid #203a50;border-radius:8px;background:#0a1b2b}
+.archive-source strong{display:block;font-size:11px}
+.archive-source span{font-size:10px;color:var(--muted)}
+.archive-source .source-state{float:right;color:var(--gold);font-weight:700}
+.case-study-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.case-study-form label{display:grid;gap:4px;font-size:10px;color:var(--muted)}
+.case-study-form input,.case-study-form select,.case-study-form textarea{width:100%;background:#061522;color:var(--ink);border:1px solid #2b506b;border-radius:7px;padding:8px;font:inherit;font-size:11px}
+.case-study-form textarea{min-height:90px;resize:vertical;grid-column:1/-1}
+.case-study-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.case-study-small{font-size:10px;color:var(--muted)}
+@media(max-width:1000px){.case-study-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.archive-source-grid,.case-study-form{grid-template-columns:1fr}.case-study-form textarea{grid-column:auto}}
+
 </style>
 </head>
 <body>
@@ -110,6 +136,60 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
    <div class="explain" id="caseReviewInfo">Historical replay will display the archived GLWU wind field and its derived fetch/screening diagnostics. The live feed will not be overwritten.</div>
   </div>
  </section>
+
+ <section class="panel" id="caseStudyWorkspace" style="border-color:#397d91">
+  <div class="panel-head"><div><div class="eyebrow">CASE STUDY / ENVIRONMENTAL EVOLUTION</div><h2>Historical event analysis</h2><div class="sub">Frame-by-frame GLWU diagnostics, archive coverage and an editable research log.</div></div><span class="status" id="caseStudyDataStatus">Waiting for archive</span></div>
+  <div class="pad">
+   <div class="case-study-grid">
+    <div class="case-study-card">
+     <h3>Lake wind evolution · archived GLWU</h3>
+     <p>Hourly summaries are calculated from the complete valid GLWU grid in each archived frame. These are surface-wind diagnostics, not observed snowband or snowfall measurements.</p>
+     <canvas id="caseStudyWindChart" class="case-study-chart" aria-label="Archived GLWU mean wind speed and direction by forecast hour"></canvas>
+     <div class="case-study-table-wrap"><table class="case-study-table"><thead><tr><th>Lead</th><th>Valid time</th><th>Mean wind</th><th>Vector wind</th><th>Direction</th><th>Coherence</th><th>Grid pts</th></tr></thead><tbody id="caseStudyWindRows"><tr><td colspan="7">Load an archived cycle to populate the hourly diagnostics.</td></tr></tbody></table></div>
+    </div>
+    <div class="case-study-card">
+     <h3>Historical data coverage</h3>
+     <p>Only sources actually present in the selected archive are marked available. Missing historical sources are never replaced with current observations or model guidance.</p>
+     <div class="archive-source-grid">
+      <div class="archive-source"><strong>GLWU surface wind <span class="source-state" id="srcGlwu">—</span></strong><span id="srcGlwuDetail">Not loaded</span></div>
+      <div class="archive-source"><strong>RAP profiles <span class="source-state" id="srcRap">—</span></strong><span id="srcRapDetail">Not archived</span></div>
+      <div class="archive-source"><strong>Surface observations <span class="source-state" id="srcObs">—</span></strong><span id="srcObsDetail">Not archived</span></div>
+      <div class="archive-source"><strong>Radar / MRMS <span class="source-state" id="srcRadar">—</span></strong><span id="srcRadarDetail">Not archived</span></div>
+      <div class="archive-source"><strong>Snowfall reports <span class="source-state" id="srcSnow">—</span></strong><span id="srcSnowDetail">Not archived</span></div>
+      <div class="archive-source"><strong>Lake temperature <span class="source-state" id="srcLake">—</span></strong><span id="srcLakeDetail">Not archived</span></div>
+     </div>
+     <p id="caseStudyCoverageNote">Load a review cycle to inspect its available data. The current repository archive contains GLWU review files; additional historical datasets must be ingested before a full atmospheric reconstruction is possible.</p>
+    </div>
+   </div>
+   <div class="case-study-grid">
+    <div class="case-study-card">
+     <h3>Event research notes</h3>
+     <div class="case-study-form">
+      <label>Case-study title<input id="caseNoteTitle" value="Lake Champlain lake-effect event · December 29–30, 2026"></label>
+      <label>Event classification<select id="caseNoteType"><option>Lake-effect snow</option><option>Lake-enhanced snow</option><option>Lake-effect cloud / flurries</option><option>Mixed / uncertain</option><option>Non-event / null case</option></select></label>
+      <label>Analysis confidence<select id="caseNoteConfidence"><option>Preliminary</option><option>Moderate</option><option>High</option><option>Insufficient data</option></select></label>
+      <label>Key time window (UTC)<input id="caseNoteWindow" placeholder="e.g., 2026-12-29 18Z to 2026-12-30 12Z"></label>
+      <label style="grid-column:1/-1">Meteorological analysis / observations / forecast lessons<textarea id="caseNoteText" placeholder="Document observed band orientation, persistence, lake-axis wind alignment, upstream conditions, sounding characteristics, radar evolution, snowfall reports and forecast performance. Clearly distinguish observations from hypotheses."></textarea></label>
+     </div>
+     <div class="case-study-actions"><button type="button" id="caseNoteSave">Save notes in this browser</button><button type="button" id="caseNoteExport">Export case notes (.json)</button><span class="case-study-small" id="caseNoteStatus">Notes are local to this browser until exported.</span></div>
+    </div>
+    <div class="case-study-card">
+     <h3>Research checklist</h3>
+     <div style="display:grid;gap:8px;font-size:11px">
+      <label><input type="checkbox" class="case-check" data-key="wind"> Review wind direction, speed and lake-axis alignment</label>
+      <label><input type="checkbox" class="case-check" data-key="rap"> Examine temperature / moisture profiles and inversion</label>
+      <label><input type="checkbox" class="case-check" data-key="radar"> Identify band organization, movement and persistence on radar</label>
+      <label><input type="checkbox" class="case-check" data-key="obs"> Compare surface observations and visibility changes</label>
+      <label><input type="checkbox" class="case-check" data-key="snow"> Verify snowfall reports and spatial distribution</label>
+      <label><input type="checkbox" class="case-check" data-key="lessons"> Document forecast challenges and lessons learned</label>
+     </div>
+     <p id="caseChecklistProgress">0 of 6 research items completed.</p>
+     <div class="explain">Research discipline: record what the archive supports, what is inferred, and what remains unknown. Do not treat the experimental 5-of-6 screen as a calibrated probability or as confirmation of snowfall.</div>
+    </div>
+   </div>
+  </div>
+ </section>
+
  <section class="hero">
   <article class="panel">
    <div class="panel-head"><div><div class="eyebrow">01 / Current lake-air setup</div><h2>Surface forcing & thermal contrast</h2></div><span class="status"><span class="dot" id="obsDot"></span><span id="obsStatus">Loading feeds</span></span></div>
@@ -754,7 +834,7 @@ async function loadCaseReview(){
   if(!response.ok)throw Error('GitHub returned HTTP '+response.status);
   const data=await response.json();
   if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
-  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;
+  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;renderCaseStudyArchive();
   if(radarLayer&&map.hasLayer(radarLayer))map.removeLayer(radarLayer);if(stationLayer&&map.hasLayer(stationLayer))map.removeLayer(stationLayer);
   $('mapLayerStatus').textContent='Historical GLWU · live layers paused';$('stationLayerStatus').textContent='Live observations hidden during historical replay.';
   const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
@@ -766,6 +846,59 @@ async function loadCaseReview(){
   $('caseReviewStatus').textContent='Loaded · '+data.cycle;
  }catch(err){$('caseReviewStatus').textContent='Archive load failed';$('caseReviewMeta').textContent=err.message;}
 }
+
+/* Historical case-study diagnostics: summaries are recomputed from archived GLWU frames only. */
+function caseFrameSummary(frame){
+ const pts=(frame&&Array.isArray(frame.points)?frame.points:[]).filter(p=>{
+  const lat=Number(p.lat),lon=Number(p.lon),d=Number(p.direction),v=Number(p.speed_kt);
+  return Number.isFinite(lat)&&Number.isFinite(lon)&&Number.isFinite(d)&&Number.isFinite(v)&&lat>=43.60&&lat<=45.06&&lon>=-73.52&&lon<=-73.05&&v>=0&&v<=150&&d>=0&&d<=360;
+ });
+ if(!pts.length)return {count:0,mean:NaN,vector:NaN,dir:NaN,coherence:NaN};
+ let u=0,v=0,sp=0;pts.forEach(p=>{const r=Number(p.direction)*Math.PI/180,w=Number(p.speed_kt);u+=-w*Math.sin(r);v+=-w*Math.cos(r);sp+=w;});
+ const mean=sp/pts.length,vector=Math.hypot(u,v)/pts.length;
+ return {count:pts.length,mean,vector,dir:(u||v)?(Math.atan2(-u,-v)*180/Math.PI+360)%360:NaN,coherence:mean?vector/mean*100:NaN};
+}
+function caseStudyCanvasDraw(){
+ const canvas=$('caseStudyWindChart');if(!canvas)return;
+ const frames=(caseReviewFrames||[]).slice().sort((a,b)=>Number(a.forecast_hour)-Number(b.forecast_hour));
+ const w=canvas.clientWidth||600,h=canvas.clientHeight||210,dpr=window.devicePixelRatio||1;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+ const left=38,right=36,top=18,bottom=30,pw=w-left-right,ph=h-top-bottom;
+ c.font='10px system-ui';c.fillStyle='#9bbcc7';c.strokeStyle='#24465a';c.lineWidth=1;
+ if(!frames.length){c.fillText('Load an archived GLWU cycle to view wind evolution.',12,28);return;}
+ const rows=frames.map(f=>({f,s:caseFrameSummary(f)})).filter(x=>x.s.count);
+ const maxWind=Math.max(10,...rows.map(x=>x.s.mean));const ymax=Math.ceil(maxWind/5)*5;
+ for(let k=0;k<=4;k++){const y=top+ph*k/4;c.beginPath();c.moveTo(left,y);c.lineTo(left+pw,y);c.stroke();c.fillText((ymax*(1-k/4)).toFixed(0),5,y+3);}
+ c.fillText('kt',5,11);c.fillText('Mean wind speed',left,11);
+ const x=i=>left+(rows.length<=1?pw/2:pw*i/(rows.length-1)),y=v=>top+ph*(1-v/ymax);
+ c.strokeStyle='#72e2e8';c.lineWidth=2;c.beginPath();rows.forEach((r,i)=>{if(i)c.lineTo(x(i),y(r.s.mean));else c.moveTo(x(i),y(r.s.mean));});c.stroke();
+ rows.forEach((r,i)=>{c.fillStyle='#72e2e8';c.beginPath();c.arc(x(i),y(r.s.mean),3,0,Math.PI*2);c.fill();if(i===0||i===rows.length-1||i%4===0){c.fillStyle='#9bbcc7';c.fillText('F'+String(r.f.forecast_hour).padStart(2,'0'),x(i)-11,top+ph+17);}});
+ c.fillStyle='#ffd166';c.fillText('Direction (° from)',w-112,11);
+ rows.forEach((r,i)=>{if(!Number.isFinite(r.s.dir))return;const yy=top+ph*(1-r.s.dir/360);c.fillStyle='#ffd166';c.beginPath();c.arc(x(i),yy,2.2,0,Math.PI*2);c.fill();});
+}
+function renderCaseStudyArchive(){
+ const frames=caseReviewFrames||[],rows=frames.slice().sort((a,b)=>Number(a.forecast_hour)-Number(b.forecast_hour));
+ $('caseStudyDataStatus').textContent=rows.length?rows.length+' archived frames':'No archive loaded';
+ $('srcGlwu').textContent=rows.length?'AVAILABLE':'—';$('srcGlwuDetail').textContent=rows.length?rows.length+' frames · '+rows.reduce((n,f)=>n+(Array.isArray(f.points)?f.points.length:0),0).toLocaleString()+' raw grid records':'Not loaded';
+ [['srcRap','srcRapDetail','NOT ARCHIVED','No matching historical RAP profile files found in this case archive.'],['srcObs','srcObsDetail','NOT ARCHIVED','No matching historical ASOS/AWOS observation series in this case archive.'],['srcRadar','srcRadarDetail','NOT ARCHIVED','No radar / MRMS frame manifest or imagery is included in this case archive.'],['srcSnow','srcSnowDetail','NOT ARCHIVED','No historical snowfall report dataset is included in this case archive.'],['srcLake','srcLakeDetail','NOT ARCHIVED','No time-matched historical lake-temperature series is included in this case archive.']].forEach(x=>{if($(x[0]))$(x[0]).textContent=x[2];if($(x[1]))$(x[1]).textContent=x[3];});
+ $('caseStudyCoverageNote').textContent=rows.length?'This selected case currently has archived GLWU surface-wind frames only. Current RAP, METAR and live radar are intentionally excluded from historical analysis. The additional source categories above remain unavailable until historical files are added to the archive.':'Load an archived cycle to inspect its available data.';
+ $('caseStudyWindRows').innerHTML=rows.length?rows.map(f=>{const z=caseFrameSummary(f);const t=f.valid_time?fmtTime(f.valid_time):'—';return '<tr><td>F'+String(f.forecast_hour).padStart(2,'0')+'</td><td>'+t+'</td><td>'+(Number.isFinite(z.mean)?z.mean.toFixed(1)+' kt':'—')+'</td><td>'+(Number.isFinite(z.vector)?z.vector.toFixed(1)+' kt':'—')+'</td><td>'+(Number.isFinite(z.dir)?Math.round(z.dir)+'°':'—')+'</td><td>'+(Number.isFinite(z.coherence)?Math.round(z.coherence)+'%':'—')+'</td><td>'+z.count.toLocaleString()+'</td></tr>';}).join(''):'<tr><td colspan="7">Load an archived cycle to populate the hourly diagnostics.</td></tr>';
+ caseStudyCanvasDraw();
+}
+function caseNotePayload(){
+ const checks={};document.querySelectorAll('.case-check').forEach(x=>checks[x.dataset.key]=x.checked);
+ return {title:$('caseNoteTitle').value,type:$('caseNoteType').value,confidence:$('caseNoteConfidence').value,window:$('caseNoteWindow').value,notes:$('caseNoteText').value,checklist:checks,updated_at:new Date().toISOString(),archive_cycle:caseReviewActive?$('caseReviewCycle').value:null};
+}
+function saveCaseNotes(){const p=caseNotePayload();try{localStorage.setItem('champlain_case_notes_v1',JSON.stringify(p));$('caseNoteStatus').textContent='Saved locally · '+new Date(p.updated_at).toLocaleString();}catch(e){$('caseNoteStatus').textContent='Local save unavailable; export notes instead.';}}
+function loadCaseNotes(){try{const p=JSON.parse(localStorage.getItem('champlain_case_notes_v1')||'null');if(!p)return;if(p.title)$('caseNoteTitle').value=p.title;if(p.type)$('caseNoteType').value=p.type;if(p.confidence)$('caseNoteConfidence').value=p.confidence;if(p.window)$('caseNoteWindow').value=p.window;if(p.notes)$('caseNoteText').value=p.notes;document.querySelectorAll('.case-check').forEach(x=>x.checked=!!p.checklist?.[x.dataset.key]);$('caseNoteStatus').textContent='Loaded saved browser notes · '+(p.updated_at||'');updateCaseChecklist();}catch(e){}}
+function updateCaseChecklist(){const n=[...document.querySelectorAll('.case-check')].filter(x=>x.checked).length;$('caseChecklistProgress').textContent=n+' of 6 research items completed.';}
+$('caseNoteSave')?.addEventListener('click',saveCaseNotes);
+$('caseNoteExport')?.addEventListener('click',()=>{const blob=new Blob([JSON.stringify(caseNotePayload(),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='champlain_case_study_notes.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+document.querySelectorAll('.case-check').forEach(x=>x.addEventListener('change',updateCaseChecklist));
+window.addEventListener('resize',()=>{if(caseReviewActive)caseStudyCanvasDraw();});
+loadCaseNotes();updateCaseChecklist();
+
 function stepCaseReview(){
  if(!caseReviewActive)return;
  const h=Number($('caseReviewHour').value)||0;
@@ -773,7 +906,7 @@ function stepCaseReview(){
  $('windForecastHour').value=String(h);renderWindForecast(h);
 }
 function returnToLiveForecast(){
- caseReviewActive=false;caseReviewFrames=[];$('caseReviewStatus').textContent='Live mode';
+ caseReviewActive=false;caseReviewFrames=[];renderCaseStudyArchive();$('caseReviewStatus').textContent='Live mode';
  if(radarLayer&&$('radarToggle').checked)radarLayer.addTo(map);if(stationLayer&&$('stationToggle').checked)stationLayer.addTo(map);
  $('mapLayerStatus').textContent='Live radar + surface observations';loadSurfaceStations().catch(err=>{$('stationLayerStatus').textContent='Station refresh failed: '+err.message});
  $('caseReviewInfo').textContent='Returned to the operational forecast. Live GLWU and RAP feeds will resume.';
