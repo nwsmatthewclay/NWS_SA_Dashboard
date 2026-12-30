@@ -346,14 +346,19 @@ async function getLakeAirObs(){
   const tempF=tempC*9/5+32,stamp=p.timestamp;
   const age=stamp?(Date.now()-new Date(stamp).getTime())/3600000:Infinity;
   if(!Number.isFinite(tempF)||!stamp||!Number.isFinite(age)||age>3||age< -1)throw Error('NWS API returned no valid KBTV air temperature within the last 3 hours'+(stamp?' (latest timestamp '+stamp+')':''));
-  $('airTemp').textContent=f(tempF)+' °F';
-  $('airTime').textContent='KBTV · NWS API · '+fmtTime(stamp);
+  // Operational KBTV fetches must never overwrite the historical replay display.
+  if(!caseReviewActive){
+   $('airTemp').textContent=f(tempF)+' °F';
+   $('airTime').textContent='KBTV · NWS API · '+fmtTime(stamp);
+  }
   markHealth('KBTV lake-area air',f(tempF)+' °F · NWS API',stamp,true);
   return{source:'NWS API KBTV',tempF,stamp};
  }catch(e){
   console.warn('KBTV lake-area air observation:',e);
-  $('airTemp').textContent='—';
-  $('airTime').textContent='KBTV · '+(e.message||'observation unavailable');
+  if(!caseReviewActive){
+   $('airTemp').textContent='—';
+   $('airTime').textContent='KBTV · '+(e.message||'observation unavailable');
+  }
   markHealth('KBTV lake-area air','Unavailable: '+(e.message||'NWS API error'),null,false);
   return null;
  }
@@ -405,10 +410,13 @@ async function refresh(){const now=new Date();$('updated').textContent='Updating
  // KBTV supplies air temperature; Colchester Reef supplies observed lake wind.
  const [colchesterWind,valcourWind,waterObs,airObs]=await Promise.all([getColchesterWind(),getValcour(),getWaterUSGS(),getLakeAirObs()]);
  const waterF=waterObs&&Number.isFinite(waterObs.f)?waterObs.f:null,airF=airObs&&Number.isFinite(airObs.tempF)?airObs.tempF:null;
- updateThermal(waterF,airF);
- // Colchester Reef is the only displayed observed-wind source; Valcour never substitutes for it.
- if(waterF!=null&&airF!=null){const d=waterF-airF;$('headline').textContent=d>=10?'KBTV (UVM02) air and USGS lake-water observations show a '+f(d)+'°F surface contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.':'Colchester Reef (UVM02) and USGS show a '+f(d)+'°F surface contrast. Check the vertical profile, moisture and radar before inferring lake-effect snow.'}
- else{$('headline').textContent='Surface thermal contrast withheld: current USGS lake-water and/or Colchester Reef (UVM02) air temperature is unavailable. No alternate station is silently substituted.'}
+ // Operational refreshes must not overwrite archive-mode historical diagnostics.
+ if(!caseReviewActive){
+  updateThermal(waterF,airF);
+  // Colchester Reef is the only displayed observed-wind source; Valcour never substitutes for it.
+  if(waterF!=null&&airF!=null){const d=waterF-airF;$('headline').textContent=d>=10?'KBTV (UVM02) air and USGS lake-water observations show a '+f(d)+'°F surface contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.':'Colchester Reef (UVM02) and USGS show a '+f(d)+'°F surface contrast. Check the vertical profile, moisture and radar before inferring lake-effect snow.'}
+  else{$('headline').textContent='Surface thermal contrast withheld: current USGS lake-water and/or Colchester Reef (UVM02) air temperature is unavailable. No alternate station is silently substituted.'}
+ }
  await getRap(Number($('windForecastHour').value)||0,true);
  if(windForecastFrames.length)renderWindForecast($('windForecastHour').value);
  $('updated').textContent='Updated '+new Date().toLocaleTimeString('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
