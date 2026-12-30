@@ -11,6 +11,7 @@ from pathlib import Path
 
 from herbie import Herbie
 import numpy as np
+import xarray as xr
 
 OUT = Path("archive/champlain/2026-12-29_30/rap")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -66,8 +67,20 @@ def main():
         print(f"Retrieving RAP analysis {t.isoformat()}", flush=True)
         h=Herbie(t, model="rap", product="awp130pgrb", fxx=0, priority=["aws","nomads"])
         # Read all isobaric analysis fields required for a complete point sounding.
-        ds=h.xarray(":TMP:|:DPT:|:RH:|:UGRD:|:VGRD:|:HGT:")
-        if ds is None or not any("isobaric" in d.lower() for d in ds.dims):
+        decoded=h.xarray(":TMP:|:DPT:|:RH:|:UGRD:|:VGRD:|:HGT:")
+        # Herbie/cfgrib can return one Dataset per GRIB hypercube rather than
+        # a single Dataset. Keep pressure-level groups and merge them by coords.
+        if decoded is None:
+            raise RuntimeError(f"No RAP fields decoded for {t.isoformat()}")
+        if isinstance(decoded, list):
+            parts=[part for part in decoded
+                   if any("isobaric" in d.lower() for d in part.dims)]
+            if not parts:
+                raise RuntimeError(f"No isobaric fields decoded for {t.isoformat()}")
+            ds=xr.merge(parts, compat="override", join="outer", combine_attrs="drop_conflicts")
+        else:
+            ds=decoded
+        if not any("isobaric" in d.lower() for d in ds.dims):
             raise RuntimeError(f"No isobaric fields decoded for {t.isoformat()}")
         levels_dim=next(d for d in ds.dims if "isobaric" in d.lower())
         available=sorted(float(x) for x in ds[levels_dim].values)
