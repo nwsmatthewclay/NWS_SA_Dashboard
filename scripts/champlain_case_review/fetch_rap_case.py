@@ -91,7 +91,7 @@ def main():
         cycles.append({"cycle":t.strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "valid_time":t.strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "model":"RAP","product":"awp130pgrb","forecast_hour":0,
-                       "source_url":getattr(h,"grib",None) or getattr(h,"grib_source",None),
+                       "source_url":str(getattr(h,"grib",None) or getattr(h,"grib_source",None) or ""),
                        "sites":profiles})
         ds.close()
         t += timedelta(hours=1)
