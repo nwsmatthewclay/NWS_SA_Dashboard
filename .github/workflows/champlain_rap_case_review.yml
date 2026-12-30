@@ -44,10 +44,26 @@ jobs:
           assert all(c["sites"] for c in d["cycles"])
           print("Validated fixed 13-cycle RAP case-review dataset.")
           PY
-      - name: Commit case-review dataset
+      - name: Commit and safely push case-review dataset
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add archive/champlain/2026-12-29_30/rap/rap_case_review.json
           git commit -m "Add RAP profiles for Dec 29-30 Champlain case review" || echo "No changes to commit"
-          git push
+
+          # Other dashboard workflows may update main while RAP data is being
+          # downloaded. Rebase this small archive-only commit onto the newest
+          # main before pushing, retrying if another workflow wins the race.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "RAP case-review dataset pushed successfully."
+              exit 0
+            fi
+            echo "Push raced with another main update (attempt $attempt); retrying."
+            sleep $((attempt * 3))
+          done
+
+          echo "Unable to push RAP case-review dataset after 5 attempts."
+          exit 1
