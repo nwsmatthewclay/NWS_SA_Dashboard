@@ -94,6 +94,22 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
  <div class="righthead"><div>EXPERIMENTAL WORKBENCH</div><div style="display:flex;align-items:center;justify-content:flex-end;gap:10px"><span class="loading-indicator" id="pageLoading"><span class="loading-spinner" aria-hidden="true"></span><span id="loadingLabel">Loading data…</span></span><strong id="updated">Connecting to observations…</strong></div><div>All times UTC unless noted</div></div>
 </header>
 <main>
+ <section class="panel" id="caseReviewPanel" style="border-color:#397d91">
+  <div class="panel-head"><div><div class="eyebrow">CASE REVIEW / HISTORICAL REPLAY</div><h2>Lake Champlain snow event · December 29–30, 2026</h2><div class="sub">Load archived GLWU snapshots directly from the GitHub archive; operational live data remains separate.</div></div><span class="status" id="caseReviewStatus">Archive ready</span></div>
+  <div class="pad">
+   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+    <label style="display:grid;gap:5px;min-width:220px;flex:1"><span class="sub">Archived GLWU cycle (UTC)</span><select id="caseReviewCycle" style="background:#081827;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:9px"><option value="18">Dec 29 · 18Z</option><option value="19">Dec 29 · 19Z</option><option value="20">Dec 29 · 20Z</option><option value="21">Dec 29 · 21Z</option><option value="22">Dec 29 · 22Z</option><option value="23">Dec 29 · 23Z</option><option value="00">Dec 30 · 00Z</option><option value="01">Dec 30 · 01Z</option><option value="02">Dec 30 · 02Z</option><option value="03">Dec 30 · 03Z</option><option value="04">Dec 30 · 04Z</option><option value="05">Dec 30 · 05Z</option><option value="06">Dec 30 · 06Z</option></select></label>
+    <button id="caseReviewLoad" type="button">Load archived cycle</button>
+    <button id="caseReviewLive" type="button">Return to live forecast</button>
+   </div>
+   <div style="display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:12px;align-items:center;margin-top:14px">
+    <input id="caseReviewHour" type="range" min="0" max="24" step="1" value="0" style="width:100%;accent-color:var(--cyan)">
+    <strong id="caseReviewLead" class="stamp">F00</strong>
+   </div>
+   <div class="sub" id="caseReviewMeta">Select a cycle and load it to begin replay.</div>
+   <div class="explain" id="caseReviewInfo">Historical replay will display the archived GLWU wind field and its derived fetch/screening diagnostics. The live feed will not be overwritten.</div>
+  </div>
+ </section>
  <section class="hero">
   <article class="panel">
    <div class="panel-head"><div><div class="eyebrow">01 / Current lake-air setup</div><h2>Surface forcing & thermal contrast</h2></div><span class="status"><span class="dot" id="obsDot"></span><span id="obsStatus">Loading feeds</span></span></div>
@@ -595,6 +611,43 @@ function reorganizeChamplainMainScreen(){
  const sliderFactor=document.getElementById('windForecastHour')?.closest('.factor');
  if(sliderFactor){const longNote=sliderFactor.querySelector('.sub');if(longNote)longNote.classList.add('wind-slider-note');}
 }
+
+
+const CASE_REVIEW_BASE='https://raw.githubusercontent.com/nwsmatthewclay/NWS_SA_Dashboard/main/archive/champlain/2026-12-29_30/';
+let caseReviewActive=false,caseReviewFrames=[];
+async function loadCaseReview(){
+ const hour=$('caseReviewCycle').value,day=Number(hour)>=18?'20261229':'20261230';
+ const path='glwu_'+day+'_'+hour+'Z_review.json';
+ $('caseReviewStatus').textContent='Loading '+hour+'Z…';
+ try{
+  const response=await fetch(CASE_REVIEW_BASE+path+'?cb='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw Error('GitHub returned HTTP '+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data.frames)||!data.frames.length)throw Error('Archive contains no forecast frames');
+  caseReviewFrames=data.frames;caseReviewActive=true;windForecastFrames=caseReviewFrames;
+  const slider=$('caseReviewHour');slider.max=String(Math.max(...caseReviewFrames.map(f=>Number(f.forecast_hour)||0)));slider.value='0';
+  $('windForecastHour').max=slider.max;$('windForecastHour').value='0';
+  renderWindForecast(0);
+  $('caseReviewLead').textContent='F00';
+  $('caseReviewMeta').textContent='Cycle '+data.cycle+' · generated '+data.generated_at+' · '+data.frame_count+' frames · '+data.archive_note;
+  $('caseReviewInfo').textContent='Review mode active. Step through forecast hours to examine archived wind vectors, directional fetch and the 5-of-6 ingredient screen. Note: this archive is GLWU surface wind only; RAP and live observations are not historical.';
+  $('caseReviewStatus').textContent='Loaded · '+data.cycle;
+ }catch(err){$('caseReviewStatus').textContent='Archive load failed';$('caseReviewMeta').textContent=err.message;}
+}
+function stepCaseReview(){
+ if(!caseReviewActive)return;
+ const h=Number($('caseReviewHour').value)||0;
+ $('caseReviewLead').textContent='F'+String(h).padStart(2,'0');
+ $('windForecastHour').value=String(h);renderWindForecast(h);
+}
+function returnToLiveForecast(){
+ caseReviewActive=false;caseReviewFrames=[];$('caseReviewStatus').textContent='Live mode';
+ $('caseReviewInfo').textContent='Returned to the operational forecast. Live GLWU and RAP feeds will resume.';
+ loadWindForecast();
+}
+$('caseReviewLoad').addEventListener('click',loadCaseReview);
+$('caseReviewHour').addEventListener('input',stepCaseReview);
+$('caseReviewLive').addEventListener('click',returnToLiveForecast);
 
 reorganizeChamplainMainScreen();
 initMap();
