@@ -505,16 +505,17 @@ const CHAMPLAIN_ASOS_IDS=new Set(['BTV','6B0','MPV','RUT','SLK','PBG','MSS','EFK
 function safeObsText(v){return String(v==null?'—':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function obsValue(o,...keys){for(const k of keys){if(o&&o[k]!=null&&o[k]!==''&&o[k]!=='M')return o[k]}return null}
 function obsAgeMinutes(valid){const d=new Date(valid);return Number.isFinite(+d)?Math.max(0,(Date.now()-d.getTime())/60000):Infinity}
-function stationWeatherLabel(o){const wx=obsValue(o,'wxString','wxcodes','wx_string','weather');if(wx&&String(wx).trim()&&String(wx).toUpperCase()!=='NSW')return String(wx).replace(/:/g,' ').replace(/_/g,' ');const raw=String(obsValue(o,'metar','rawOb','raw')||'');const m=raw.match(/(?:^|\s)((?:\+|-)?(?:SH|TS|FZ|BL|DR)?(?:SN|RA|DZ|PL|SG|IC|UP|GR|GS|FZDZ|FZFG))(?:\s|$)/i);return m?m[1]:(raw?'No precip group in METAR':'Weather unavailable')}
+function metarVisibilityMiles(m){if(!m)return null;const direct=Number(m.visib);if(Number.isFinite(direct)&&direct>0)return direct;const raw=String(m.rawOb||'');const token=raw.match(/(?:^|\\s)(P?\\d+(?:\\/\\d+)?SM|M\\d+(?:\\/\\d+)?SM|\\d+\\s+\\d+\\/\\d+SM)(?=\\s|$)/i);if(!token)return null;let v=token[1].toUpperCase().replace(/SM$/,'');if(v[0]==='P')return Number(v.slice(1));if(v[0]==='M')return Number(v.slice(1));if(v.includes(' ')){const parts=v.split(/\\s+/);return Number(parts[0])+Number(parts[1].split('/')[0])/Number(parts[1].split('/')[1]);}if(v.includes('/')){const p=v.split('/');return Number(p[0])/Number(p[1]);}return Number(v)}
+function stationWeatherLabel(o){const wx=obsValue(o,'wxString','wxcodes','wx_string','weather');if(wx&&String(wx).trim()&&String(wx).toUpperCase()!=='NSW')return String(wx).replace(/:/g,' ').replace(/_/g,' ');const raw=String(obsValue(o,'metar','rawOb','raw')||'');const m=raw.match(/(?:^|\\s)((?:\\+|-)?(?:SH|TS|FZ|BL|DR)?(?:SN|RA|DZ|PL|SG|IC|UP|GR|GS|FZDZ|FZFG))(?:\\s|$)/i);return m?m[1]:(raw?'No significant weather in METAR':'Weather unavailable')}
 function stationMarkerHtml(station,o){
- const temp=obsValue(o,'tmpf','temp_f'),wind=obsValue(o,'sknt','wind_speed_kt'),dir=obsValue(o,'drct','wind_dir'),vis=obsValue(o,'vsby','visibility');
+ const temp=obsValue(o,'tmpf','temp_f'),wind=obsValue(o,'sknt','wind_speed_kt'),dir=obsValue(o,'drct','wind_dir'),vis=obsValue(o,'vsby','visibility','visib');
  const age=obsAgeMinutes(obsValue(o,'valid','valid_time','observation_time'));
  const stale=age>90,wx=stationWeatherLabel(o);
  const color=stale?'#aab7c2':/SN|FZRA|PL|SG|IC/i.test(wx)?'#75c9ff':Number(vis)!=null&&Number(vis)<=2?'#ff9b63':'#62e0b0';
  return '<div style="min-width:38px;text-align:center;color:#061a26;font:800 10px/1.1 system-ui"><div style="background:'+color+';border:1px solid #fff;border-radius:6px;padding:4px 5px;box-shadow:0 1px 5px #00131b">'+station.id+'</div></div>';
 }
 function addStationPopup(marker,station,o){
- const valid=obsValue(o,'valid','valid_time','observation_time'),temp=obsValue(o,'tmpf','temp_f'),dew=obsValue(o,'dwpf','dewpoint_f'),wind=obsValue(o,'sknt','wind_speed_kt'),dir=obsValue(o,'drct','wind_dir'),gust=obsValue(o,'gust','gust_kt'),vis=obsValue(o,'vsby','visibility'),wx=stationWeatherLabel(o),metar=obsValue(o,'metar','raw');
+ const valid=obsValue(o,'valid','valid_time','observation_time'),temp=obsValue(o,'tmpf','temp_f'),dew=obsValue(o,'dwpf','dewpoint_f'),wind=obsValue(o,'sknt','wind_speed_kt'),dir=obsValue(o,'drct','wind_dir'),gust=obsValue(o,'gust','gust_kt'),vis=obsValue(o,'vsby','visibility','visib'),wx=stationWeatherLabel(o),metar=obsValue(o,'metar','raw');
  const age=obsAgeMinutes(valid),fresh=age<=90;
  const html='<div style="min-width:220px"><strong>'+safeObsText(station.name)+' · '+station.id+'</strong><div style="font-size:11px;margin-top:5px">'+safeObsText(valid||'Time unavailable')+(fresh?'':' · STALE')+'</div><hr><div>Temp: '+safeObsText(temp==null?'—':Number(temp).toFixed(0)+'°F')+' · Dew: '+safeObsText(dew==null?'—':Number(dew).toFixed(0)+'°F')+'</div><div>Wind: '+safeObsText(dir==null?'—':Math.round(Number(dir))+'°')+' at '+safeObsText(wind==null?'—':Math.round(Number(wind))+' kt')+(gust==null?'':' G'+Math.round(Number(gust)))+'</div><div>Visibility: '+safeObsText(vis==null?'—':vis+' mi')+'</div><div>Weather: '+safeObsText(wx)+'</div><div style="font-size:10px;margin-top:6px;max-width:280px;overflow-wrap:anywhere">'+safeObsText(metar||'Raw report unavailable')+'</div><div style="font-size:10px;color:#667;margin-top:5px">BTV Observation API · '+(fresh?'recent observation':'older than 90 minutes')+'</div></div>';
  marker.bindPopup(html);
@@ -522,7 +523,7 @@ function addStationPopup(marker,station,o){
 async function loadSurfaceStations(){
  if(!map)return;
  if(stationLayer)map.removeLayer(stationLayer);
- $('stationLayerStatus').textContent='Loading latest ASOS/AWOS reports from the BTV observation API…';
+ $('stationLayerStatus').textContent='Loading ASOS/AWOS observations and METAR visibility/weather…';
  const elements=['temperature','dewpoint','wind_speed','wind_gust','wind_direction'];
  const responses=await Promise.all(elements.map(async element=>{
   const url=OBSERVATION_API+'/latest?element='+encodeURIComponent(element)+'&source='+encodeURIComponent('ASOS/AWOS')+'&_='+Date.now();
@@ -549,14 +550,14 @@ async function loadSurfaceStations(){
  for(const st of stations.values()){
   const get=(key)=>st.values[key]?.value??null;
   const timeRows=Object.values(st.values).map(x=>x.observation_time).filter(Boolean).sort();
-  const awc=metars.get(st.id)||null;const o={tmpf:get('temperature'),dwpf:get('dewpoint'),sknt:get('wind_speed'),gust:get('wind_gust'),drct:get('wind_direction'),valid:timeRows[timeRows.length-1]||awc?.reportTime||null,wxString:awc?.wxString||null,metar:awc?.rawOb||null,source:'BTV Observation API + NOAA Aviation Weather Center METAR'};
+  const awc=metars.get(st.id)||null;const o={tmpf:get('temperature'),dwpf:get('dewpoint'),sknt:get('wind_speed'),gust:get('wind_gust'),drct:get('wind_direction'),vsby:metarVisibilityMiles(awc),wxString:awc?.wxString||null,metar:awc?.rawOb||null,valid:awc?.reportTime||timeRows[timeRows.length-1]||null,source:'BTV Observation API + NOAA METAR visibility/weather'};
   const marker=L.marker([st.lat,st.lon],{icon:L.divIcon({className:'asos-marker',html:stationMarkerHtml(st,o),iconSize:[42,25],iconAnchor:[21,12]})});
   addStationPopup(marker,st,o);markers.push(marker);
  }
  stationLayer=L.layerGroup(markers);
  if($('stationToggle').checked)stationLayer.addTo(map);
  const count=markers.length;
- $('stationLayerStatus').textContent=count+' of '+CHAMPLAIN_ASOS_IDS.size+' configured ASOS/AWOS sites reporting · NOAA METAR weather enrichment + BTV observation API · refreshes every 5 min';
+ $('stationLayerStatus').textContent=count+' of '+CHAMPLAIN_ASOS_IDS.size+' configured ASOS/AWOS sites reporting · METAR visibility/weather + BTV temperature/wind · refreshes every 5 min';
  $('mapLayerStatus').textContent='Radar + '+count+' stations';
  if(!count)throw Error('No matching ASOS/AWOS stations returned. Check the observation API archive and station inventory.');
  return count;
