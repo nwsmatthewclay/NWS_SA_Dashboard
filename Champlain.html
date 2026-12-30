@@ -881,33 +881,19 @@ function parseIemCsv(text){
 }
 function numObs(v){if(v==null||v===''||v==='M'||v==='T')return null;const n=Number(v);return Number.isFinite(n)?n:null;}
 async function loadHistoricalSurfaceObservations(){
-  const start='2026-12-29T18:00:00Z',end='2026-12-30T07:00:00Z';
-  const base='https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py';
-  const data='tmpf,dwpf,drct,sknt,gust,vsby,skyc1,skyc2,skyc3,skyc4,wxcodes,metar';
-  const batches=[HISTORICAL_STATIONS.slice(0,3),HISTORICAL_STATIONS.slice(3,6),HISTORICAL_STATIONS.slice(6,9),HISTORICAL_STATIONS.slice(9)];
-  const collected=[];
-  for(const stations of batches){
-   const params=new URLSearchParams({station:stations.join(','),data,sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',elev:'yes',missing:'empty',trace:'T',direct:'no'});
-   [1,3,4].forEach(x=>params.append('report_type',String(x)));
-   let response=null,lastError=null;
-   for(let attempt=0;attempt<4;attempt++){
-    try{
-     response=await fetch(base+'?'+params.toString(),{cache:'no-store'});
-     if(response.ok)break;
-     if(response.status!==429&&response.status<500)throw Error('IEM historical ASOS/AWOS HTTP '+response.status);
-     lastError=Error('IEM historical ASOS/AWOS HTTP '+response.status);
-    }catch(e){lastError=e;if(!/429|5\d\d|Failed to fetch|NetworkError/i.test(e.message||''))throw e;}
-    await new Promise(resolve=>setTimeout(resolve,Math.min(12000,1500*Math.pow(2,attempt))));
-   }
-   if(!response||!response.ok)throw lastError||Error('IEM historical ASOS/AWOS request failed');
-   const parsed=parseIemCsv(await response.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust),vsby:numObs(x.vsby)})).filter(x=>x.station&&x.valid);
-   collected.push(...parsed);
-   await new Promise(resolve=>setTimeout(resolve,1200));
-  }
-  historicalObsRows=collected;
+  const url=CASE_REVIEW_BASE+'observations/asos_awos_observations.json';
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw Error('Archived ASOS/AWOS JSON HTTP '+response.status+' · run the Champlain historical observation workflow');
+  const archive=await response.json();
+  const toNum=v=>numObs(v);
+  historicalObsRows=(archive.observations||[]).map(x=>({...x,
+   valid:x.valid||x.time||x.utc_valid,
+   tmpf:toNum(x.tmpf),dwpf:toNum(x.dwpf),drct:toNum(x.drct),sknt:toNum(x.sknt),gust:toNum(x.gust),vsby:toNum(x.vsby)
+  })).filter(x=>x.station&&x.valid);
+  if(!historicalObsRows.length)throw Error('Archived ASOS/AWOS JSON contains no observations');
   drawHistoricalStations(null);
-  const counts=new Set(historicalObsRows.map(x=>x.station));
-  $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · IEM archive';
+  const counts=new Set(historicalObsRows.map(x=>String(x.station).toUpperCase()));
+  $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · cached GitHub archive · generated '+(archive.generated_utc||'unknown');
   return historicalObsRows;
  }
  function historicalObservationAt(validTime){
