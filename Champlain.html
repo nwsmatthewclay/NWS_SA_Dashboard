@@ -519,6 +519,7 @@ function renderWindForecast(hour){
  // Historical GLWU-only replay must never borrow today's RAP or observations.
  if(caseReviewActive){
   const validTime=frame.valid_time||null;
+  drawHistoricalStations(validTime);
   const env=historicalRapDiagnostics(validTime);
   const obs=historicalObservationAt(validTime);
   const waterF=caseStudyWaterTempF;
@@ -881,7 +882,7 @@ async function loadHistoricalSurfaceObservations(){
   const reef=await fetch(base+'?'+p.toString(),{cache:'no-store'});
   if(reef.ok){const rr=parseIemCsv(await reef.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust)})).filter(x=>x.station&&x.valid);historicalObsRows.push(...rr);}
  }catch(e){console.warn('Historical UVM02 archive query:',e);}
- drawHistoricalStations();
+ drawHistoricalStations(null);
  const counts=new Set(historicalObsRows.map(x=>x.station));
  $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · IEM archive';
  return historicalObsRows;
@@ -892,13 +893,14 @@ function historicalObservationAt(validTime){
  for(const x of historicalObsRows){if(x.station!=='BTV')continue;const t=new Date(x.valid).getTime(),d=Math.abs(t-target);if(Number.isFinite(t)&&d<delta){delta=d;best=x;}}
  return delta<=45*60*1000?best:null;
 }
-function drawHistoricalStations(){
+function drawHistoricalStations(validTime){
  if(!map)return;
  if(historicalObsLayer)map.removeLayer(historicalObsLayer);
- historicalObsLayer=L.layerGroup().addTo(map);
- const latest=new Map();
- historicalObsRows.forEach(x=>{const t=new Date(x.valid).getTime();if(!Number.isFinite(t))return;const prev=latest.get(x.station);if(!prev||t>new Date(prev.valid).getTime())latest.set(x.station,x);});
- latest.forEach(x=>{const lat=numObs(x.lat),lon=numObs(x.lon);if(lat==null||lon==null)return;L.circleMarker([lat,lon],{radius:5,color:'#061522',weight:1.5,fillColor:'#8fe8f5',fillOpacity:.95}).bindTooltip(x.station+' · '+fmtTime(x.valid)+(x.tmpf!=null?' · '+x.tmpf.toFixed(1)+'°F':'' )).addTo(historicalObsLayer);});
+ historicalObsLayer=L.layerGroup();
+ const target=validTime?new Date(validTime).getTime():NaN,chosen=new Map();
+ historicalObsRows.forEach(x=>{const t=new Date(x.valid).getTime();if(!Number.isFinite(t))return;const prev=chosen.get(x.station),oldDelta=prev&&Number.isFinite(target)?Math.abs(new Date(prev.valid).getTime()-target):Infinity,delta=Number.isFinite(target)?Math.abs(t-target):0;if(!prev||delta<oldDelta)chosen.set(x.station,x);});
+ chosen.forEach(x=>{const lat=numObs(x.lat),lon=numObs(x.lon);if(lat==null||lon==null)return;const age=Number.isFinite(target)?Math.abs(new Date(x.valid).getTime()-target):Infinity;if(Number.isFinite(target)&&age>45*60*1000)return;const st={id:x.station,name:x.station,lat,lon};const o={tmpf:x.tmpf,dwpf:x.dwpf,sknt:x.sknt,gust:x.gust,drct:x.drct,vsby:x.vsby,wxString:x.wxcodes||null,metar:x.metar||null,valid:x.valid,source:'IEM historical ASOS/AWOS'};const marker=L.marker([lat,lon],{icon:L.divIcon({className:'asos-marker',html:stationMarkerHtml(st,o),iconSize:[42,25],iconAnchor:[21,12]})});addStationPopup(marker,st,o);marker.addTo(historicalObsLayer);});
+ if($('stationToggle').checked)historicalObsLayer.addTo(map);
 }
 function historicalRapDiagnostics(validTime){
  if(!rapCaseData||!validTime)return null;
