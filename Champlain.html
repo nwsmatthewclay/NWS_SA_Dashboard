@@ -128,24 +128,18 @@ button{background:#143149;color:var(--ink);border:1px solid #2b506b;border-radiu
   <article class="panel">
    <div class="panel-head"><div><div class="eyebrow">02 / Lake geometry</div><h2>Fetch & downwind corridor</h2></div><span class="status">Lake Champlain · N–S axis</span></div>
    <div class="lake-scene">
-    <div id="champlainMap" class="map" aria-label="Map of Lake Champlain with estimated downwind cloud and snow corridors"></div>
-    <div class="factor" id="operationalMapControls" style="margin-top:10px;padding:10px 12px">
+    <div class="factor" id="operationalMapControls" style="margin-bottom:9px;padding:10px 12px">
      <div class="factor-top"><strong>Operational map layers</strong><span class="pill" id="mapLayerStatus">Initializing</span></div>
-     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:9px;font-size:11px">
-      <label style="display:flex;gap:6px;align-items:center"><input id="radarToggle" type="checkbox" checked> KCXX base reflectivity</label>
-      <label style="display:flex;gap:6px;align-items:center"><input id="stationToggle" type="checkbox" checked> ASOS / AWOS observations</label>
-      <label style="display:flex;gap:6px;align-items:center"><input id="sensitivityToggle" type="checkbox"> Direction sensitivity fan</label>
+     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:11px">
+      <label style="display:flex;gap:6px;align-items:center"><input id="radarToggle" type="checkbox" checked> KCXX radar</label>
+      <label style="display:flex;gap:6px;align-items:center"><input id="stationToggle" type="checkbox" checked> ASOS / AWOS</label>
      </div>
-     <div style="display:flex;gap:10px;align-items:center;margin-top:9px"><span class="sub">Radar opacity</span><input id="radarOpacity" type="range" min="15" max="90" value="65" style="flex:1;accent-color:var(--cyan)"><span id="radarOpacityValue" class="sub">65%</span></div>
-     <div style="display:flex;gap:10px;align-items:center;margin-top:8px"><span class="sub">Wind arrows</span><input id="windArrowDensity" type="range" min="20" max="40" step="2" value="30" style="flex:1;accent-color:var(--cyan)"><span id="windArrowDensityValue" class="sub">30</span></div>
-     <div class="sub" id="stationLayerStatus" style="margin-top:8px">Loading nearby airport observations…</div>
+     <div style="display:flex;gap:10px;align-items:center;margin-top:8px"><span class="sub">Radar opacity</span><input id="radarOpacity" type="range" min="15" max="90" value="65" style="flex:1;accent-color:var(--cyan)"><span id="radarOpacityValue" class="sub">65%</span></div>
+     <div class="sub" id="stationLayerStatus" style="margin-top:7px">Loading nearby airport observations…</div>
     </div>
-    <div class="factor" id="directionSensitivityPanel" style="margin-top:10px;padding:10px 12px">
-     <div class="factor-top"><strong>Wind-direction sensitivity</strong><span class="pill" id="sensitivityStatus">Waiting for GLWU</span></div>
-     <div id="sensitivityRows" style="display:grid;gap:6px;margin-top:9px"><div class="sub">Fetch response at nearby wind directions will appear here.</div></div>
-     <p class="section-note" id="sensitivityNote">Directional fetch is recalculated at ±5° and ±10° around the selected GLWU mean direction. This is a geometric sensitivity test, not a wind forecast ensemble.</p>
-    </div>
-    <div class="factor" id="fetchGeometryPanel" style="margin-top:10px"><div class="factor-top"><strong>Directional fetch geometry</strong><span class="pill" id="fetchGeometryStatus">Waiting for wind</span></div><div class="setup-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="setup-stat"><div class="label">Upwind shoreline</div><div class="value" id="upwindShore">—</div><div class="detail">Wind source side</div></div><div class="setup-stat"><div class="label">Downwind shoreline</div><div class="value" id="downwindShore">—</div><div class="detail">Potential convergence zone</div></div><div class="setup-stat"><div class="label">Lake-axis component</div><div class="value" id="axisComponent">—</div><div class="detail">Wind aligned with lake length</div></div></div><p class="section-note" id="fetchGeometryNote">The map will show an upwind-to-downwind transect, lake-crossing fetch, and a conceptual downwind convergence corridor. Shoreline locations are estimates from the current lake geometry.</p></div><div class="factor" style="margin-top:10px;padding:10px 12px"><div class="factor-top"><strong>24-hour lake wind forecast</strong><span class="pill" id="windForecastLabel">Loading GRIB2 field…</span></div><input id="windForecastHour" type="range" min="0" max="24" step="1" value="0" style="width:100%;margin:10px 0 4px;accent-color:#61d9ef"><div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted)"><span>Now</span><span id="windForecastValid">Waiting for latest GLWU export</span><span>+24 h</span></div><div class="sub" style="margin-top:6px">Use ← / → or ↑ / ↓ to step through forecast hours; Home returns to hour 0 and End jumps to the latest available hour. Only 20 representative arrows are drawn for readability; the full valid grid is used for mean-wind and north–south alignment diagnostics. Wind forcing can shift the favored downwind shoreline; this is not itself a cloud or snowfall forecast.</div></div>
+    <div id="champlainMap" class="map" aria-label="Map of Lake Champlain with estimated downwind cloud and snow corridors"></div>
+    <div class="factor" style="margin-top:10px;padding:10px 12px"><div class="factor-top"><strong>24-hour lake wind forecast</strong><span class="pill" id="windForecastLabel">Loading GRIB2 field…</span></div><input id="windForecastHour" type="range" min="0" max="24" step="1" value="0" style="width:100%;margin:10px 0 4px;accent-color:#61d9ef"><div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted)"><span>Now</span><span id="windForecastValid">Waiting for latest GLWU export</span><span>+24 h</span></div><div class="sub" style="margin-top:6px">Use ← / → or ↑ / ↓ to step through forecast hours; Home returns to hour 0 and End jumps to the latest available hour. Wind forcing can shift the favored downwind shoreline; this is not itself a cloud or snowfall forecast.</div>
+    <div class="factor" id="fetchGeometryPanel" style="margin-top:10px"><div class="factor-top"><strong>Directional fetch geometry</strong><span class="pill" id="fetchGeometryStatus">Waiting for wind</span></div><div class="setup-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="setup-stat"><div class="label">Upwind shoreline</div><div class="value" id="upwindShore">—</div><div class="detail">Wind source side</div></div><div class="setup-stat"><div class="label">Downwind shoreline</div><div class="value" id="downwindShore">—</div><div class="detail">Potential convergence zone</div></div><div class="setup-stat"><div class="label">Lake-axis component</div><div class="value" id="axisComponent">—</div><div class="detail">Wind aligned with lake length</div></div></div><p class="section-note" id="fetchGeometryNote">The map will show an upwind-to-downwind transect, lake-crossing fetch, and a conceptual downwind convergence corridor. Shoreline locations are estimates from the current lake geometry.</p></div></div>
     <div class="factor" style="margin-top:10px;padding:10px 12px"><div class="factor-top"><strong>Forecast-time consistency</strong><span class="pill" id="timeConsistencyStatus">Waiting</span></div><div id="timeConsistencyText" class="section-note">Selected GLWU valid time will be compared with the HRRR valid time. RAP remains a separate analysis profile unless forecast-valid profiles are published.</div></div><div class="factor" style="margin-top:10px;padding:10px 12px"><div class="factor-top"><strong>Spatial wind diagnostics</strong><span class="pill" id="regionalWindStatus">Waiting for forecast</span></div><table class="table" style="margin-top:6px"><thead><tr><th>Region</th><th>Mean wind</th><th>Vector wind</th><th>Direction</th><th>Coherence</th></tr></thead><tbody id="regionalWindRows"><tr><td colspan="5" class="sub">Select a forecast hour to calculate regional winds.</td></tr></tbody></table><p class="section-note">North, central, and south diagnostics use the GLWU grid points in each latitude band. Coherence is vector-mean speed divided by scalar mean speed; low values indicate directional variability or cancellation.</p></div><div class="factor" style="margin-top:10px;padding:10px 12px"><div class="factor-top"><strong>Model wind agreement · optional HRRR comparison</strong><span class="pill" id="modelAgreementStatus">Initializing</span></div><div id="modelAgreementText" class="section-note">GLWU is the lake-grid primary source. HRRR point winds are retrieved independently when the external forecast service is available.</div><table class="table"><thead><tr><th>Region</th><th>GLWU</th><th>HRRR</th><th>Direction Δ</th><th>Speed Δ</th></tr></thead><tbody id="modelAgreementRows"><tr><td class="sub">HRRR comparison will populate when available.</td></tr></tbody></table></div><div class="legend"><span><i class="swatch" style="background:#61d9ef"></i>Lake shoreline</span><span><i class="swatch" style="background:#a5e9f4"></i>Potential cloud corridor</span><span><i class="swatch" style="background:#78aaff"></i>Conditional snow corridor</span></div><div class="map-note">Wind-oriented conceptual corridor, not a calibrated probability. Shoreline is loaded from Vermont Center for Geographic Information when available; fallback outline is approximate. Thermodynamics, ice coverage, moisture and radar confirmation are still required.</div>
    </div>
   </article>
@@ -328,7 +322,7 @@ async function refresh(){const now=new Date();$('updated').textContent='Updating
 $('refreshRap').addEventListener('click',()=>getRap(Number($('windForecastHour').value)||0,true));
 $('rapRunSelect').addEventListener('change',()=>getRap(Number($('windForecastHour').value)||0,false));
 let map,plumeLayer,snowLayer;
-let radarLayer=null,stationLayer=null,sensitivityLayer=null,windArrowCount=30,stationRefreshTimer=null;
+let radarLayer=null,stationLayer=null,sensitivityLayer=null,windArrowCount=24,stationRefreshTimer=null;
 const shore=[[45.01,-73.37],[44.96,-73.39],[44.88,-73.40],[44.79,-73.42],[44.69,-73.43],[44.58,-73.42],[44.48,-73.41],[44.38,-73.39],[44.29,-73.38],[44.20,-73.37],[44.12,-73.36],[44.04,-73.35],[43.96,-73.34],[43.88,-73.33],[43.80,-73.32],[43.73,-73.31],[43.66,-73.30],[43.61,-73.29],[43.65,-73.23],[43.73,-73.22],[43.83,-73.23],[43.93,-73.24],[44.03,-73.25],[44.13,-73.26],[44.23,-73.27],[44.33,-73.28],[44.43,-73.29],[44.53,-73.30],[44.63,-73.31],[44.73,-73.32],[44.83,-73.33],[44.92,-73.34]];
 let windForecastFrames=[],windForecastLayer=null;
 let hrrrWindCache=null;
@@ -454,9 +448,9 @@ function renderWindForecast(hour){
   getRap(requestedHour,false).then(()=>renderTimeConsistency(frame.valid_time||null));
   updateLakeEffectCorridor(meanDir,vectorSpeed,meanSpeed,axisPct,frame.forecast_hour);
  }
- renderDirectionSensitivity(meanDir);
+ /* Directional sensitivity retained internally; no visual fan or bars. */
  // Draw a user-adjustable sample of 20–40 arrows; all valid points still feed diagnostics.
- const displayCount=Math.min(windArrowCount,valid.length);
+ const displayCount=Math.min(24,valid.length);
  for(let n=0;n<displayCount;n++){
   const idx=displayCount===1?0:Math.round(n*(valid.length-1)/(displayCount-1));
   const {lat,lon,dir,speed}=valid[idx];
@@ -571,24 +565,14 @@ function initOperationalLayers(){
  $('radarToggle').addEventListener('change',()=>{if($('radarToggle').checked){if(!map.hasLayer(radarLayer))radarLayer.addTo(map)}else if(map.hasLayer(radarLayer))map.removeLayer(radarLayer)});
  $('radarOpacity').addEventListener('input',e=>{const v=Number(e.target.value);$('radarOpacityValue').textContent=v+'%';if(radarLayer)radarLayer.setOpacity(v/100)});
  $('stationToggle').addEventListener('change',()=>{if(!stationLayer)return;if($('stationToggle').checked)stationLayer.addTo(map);else map.removeLayer(stationLayer)});
- $('sensitivityToggle').addEventListener('change',()=>{if(!sensitivityLayer)return;if($('sensitivityToggle').checked)sensitivityLayer.addTo(map);else map.removeLayer(sensitivityLayer)});
- $('windArrowDensity').addEventListener('input',e=>{windArrowCount=Number(e.target.value)||30;$('windArrowDensityValue').textContent=String(windArrowCount);if(windForecastFrames.length)renderWindForecast(Number($('windForecastHour').value)||0)});
+
+
  loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Surface observations unavailable: '+e.message;$('mapLayerStatus').textContent='Station feed unavailable'});
  if(stationRefreshTimer)clearInterval(stationRefreshTimer);
  stationRefreshTimer=setInterval(()=>{if(!caseReviewActive)loadSurfaceStations().catch(e=>{$('stationLayerStatus').textContent='Station refresh failed: '+e.message})},5*60*1000);
 }
-function renderDirectionSensitivity(direction){
- if(!Number.isFinite(direction)||!$('sensitivityRows'))return;
- const samples=[-10,-5,0,5,10].map(offset=>{const d=(direction+offset+360)%360,fetch=calculateWeightedDirectionalFetch(d);return{offset,d,km:fetch?fetch.meanKm:null,max:fetch?fetch.maxKm:null}});
- $('sensitivityRows').innerHTML=samples.map(x=>'<div style="display:grid;grid-template-columns:48px 1fr 70px;gap:8px;align-items:center"><span class="sub">'+(x.offset===0?'Base':(x.offset>0?'+':'')+x.offset+'°')+' · '+Math.round(x.d)+'°</span><div style="height:7px;background:#1b3448;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+(x.km==null?0:Math.max(0,Math.min(100,x.km/100*100)))+'%;background:'+(x.km!=null&&x.km>=65?'#63dfb0':'#d6a34b')+'"></div></div><strong style="text-align:right;font-size:11px">'+(x.km==null?'—':x.km.toFixed(1)+' km')+'</strong></div>').join('');
- const values=samples.filter(x=>x.km!=null).map(x=>x.km),spread=values.length?Math.max(...values)-Math.min(...values):null;
- $('sensitivityStatus').textContent=spread==null?'Unavailable':(spread>=20?'High sensitivity':spread>=10?'Moderate sensitivity':'Low sensitivity');
- $('sensitivityNote').textContent='Centered on GLWU mean wind FROM '+Math.round(direction)+'°. Fetch range across ±10°: '+(values.length?Math.min(...values).toFixed(1)+'–'+Math.max(...values).toFixed(1)+' km':'unavailable')+(spread==null?'':'; spread '+spread.toFixed(1)+' km')+'. A 65 km threshold crossing within this range flags directional sensitivity; this is a geometric test, not an ensemble.';
- if(sensitivityLayer)map.removeLayer(sensitivityLayer);
- const fan=L.layerGroup(),center=[44.27,-73.32];
- samples.forEach(x=>{if(x.km==null)return;const b=(x.d+180)%360,p=pointAtKm(center[0],center[1],b,Math.min(100,x.km));L.polyline([center,p],{color:x.offset===0?'#ffd166':'#72e2e8',weight:x.offset===0?3:1.5,dashArray:x.offset===0?null:'4 5',opacity:x.offset===0?.95:.55}).addTo(fan)});
- sensitivityLayer=fan;if($('sensitivityToggle').checked)sensitivityLayer.addTo(map);
-}
+function renderDirectionSensitivity(direction){/* Directional sensitivity remains an internal diagnostic; no fan or bar display. */}
+
 function calculateDirectionalFetchKm(directionFrom){
  if(!Number.isFinite(directionFrom))return 0;
  const origin={lat:44.27,lon:-73.32},bearing=((directionFrom+180)%360)*Math.PI/180;
