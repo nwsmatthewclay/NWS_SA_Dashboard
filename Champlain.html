@@ -532,7 +532,7 @@ async function loadSurfaceStations(){
   const payload=await response.json();
   return {element,rows:Array.isArray(payload.results)?payload.results:[]};
  }));
- let metars=new Map();try{const ids=['KBTV','K6B0','KMPV','KRUT','KSLK','KPBG','KMSS','KEFK','KMVL','K1V4'];const mr=await fetch('https://aviationweather.gov/api/data/metar?ids='+ids.join(',')+'&format=json',{cache:'no-store'});if(mr.ok){const mj=await mr.json();for(const m of (Array.isArray(mj)?mj:[])){const id=String(m.icaoId||'').replace(/^K(?=[A-Z0-9]{3}$)/,'');metars.set(id,m);}}}catch(e){console.warn('AWC METAR weather enrichment unavailable; using archived observation fields',e);} 
+ let metars=new Map();try{const ids=['KBTV','K6B0','KMPV','KRUT','KSLK','KPBG','KMSS','KEFK','KMVL','KVSF'];const mr=await fetch('https://aviationweather.gov/api/data/metar?ids='+ids.join(',')+'&format=json',{cache:'no-store'});if(mr.ok){const mj=await mr.json();for(const m of (Array.isArray(mj)?mj:[])){const id=String(m.icaoId||'').replace(/^K(?=[A-Z0-9]{3}$)/,'');metars.set(id,m);}}}catch(e){console.warn('AWC METAR weather enrichment unavailable; using archived observation fields',e);} 
  const stations=new Map();
  for(const {element,rows} of responses){
   for(const row of rows){
