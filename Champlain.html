@@ -800,9 +800,9 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
   $('downwindBearing').textContent=Number.isFinite(dir)?Math.round((dir+180)%360)+'°':'—';
   $('downwindDetail').textContent=Number.isFinite(dir)?'Airflow directed toward '+Math.round((dir+180)%360)+'°':'Forecast wind unavailable';
   const checks=[
-  {ok:Number.isFinite(fetchKm)&&(fetchKm>=65||(weightedFetch&&weightedFetch.maxKm>=65)),pass:'Directional fetch ≥ 65 km (weighted mean '+fetchKm.toFixed(1)+' km'+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')',fail:'Directional fetch below 65 km (weighted mean '+(Number.isFinite(fetchKm)?fetchKm.toFixed(1)+' km':'unavailable')+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')'},
+  {ok:Number.isFinite(fetchKm)&&(fetchKm>=65||(weightedFetch&&weightedFetch.maxKm>=65)),pass:'Directional fetch ≥ 65 km (weighted mean '+(Number.isFinite(fetchKm)?fetchKm.toFixed(1)+' km':'unavailable')+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')',fail:'Directional fetch below 65 km (weighted mean '+(Number.isFinite(fetchKm)?fetchKm.toFixed(1)+' km':'unavailable')+(weightedFetch?', longest transect '+weightedFetch.maxKm.toFixed(1)+' km':'')+')'},
   {ok:Number.isFinite(dir)&&vectorSpeed>=3,pass:'Gridded vector wind ≥ 3 kt ('+vectorSpeed.toFixed(1)+' kt)',fail:'Gridded wind weak/variable or unavailable ('+(Number.isFinite(vectorSpeed)?vectorSpeed.toFixed(1)+' kt':'unavailable')+')'},
-  {ok:Number.isFinite(contrast)&&contrast>=10,pass:'Lake–air contrast ≥ 10°F ('+contrast.toFixed(1)+'°F)',fail:'Lake–air contrast below 10°F or unavailable ('+(Number.isFinite(contrast)?contrast.toFixed(1)+'°F':'unavailable')+')'},
+  {ok:Number.isFinite(contrast)&&contrast>=10,pass:'Lake–air contrast ≥ 10°F ('+(Number.isFinite(contrast)?contrast.toFixed(1)+'°F':'unavailable')+')',fail:'Lake–air contrast below 10°F or unavailable ('+(Number.isFinite(contrast)?contrast.toFixed(1)+'°F':'unavailable')+')'},
   {ok:Number.isFinite(lake850)&&lake850>=13,pass:'Lake–850 hPa temperature difference ≥ 13°C ('+lake850.toFixed(1)+'°C)',fail:'Lake–850 hPa temperature difference below 13°C or unavailable ('+(Number.isFinite(lake850)?lake850.toFixed(1)+'°C':'unavailable')+')'},
   {ok:moistLevels>=2,pass:'At least 2 sampled levels with RH ≥ 80% ('+moistLevels+' levels)',fail:'Fewer than 2 sampled levels with RH ≥ 80% ('+moistLevels+' levels)'},
   {ok:dgzLevels>=1,pass:'At least 1 saturated dendritic-growth-zone level ('+dgzLevels+' levels)',fail:'No saturated dendritic-growth-zone level detected ('+dgzLevels+' levels)'}
@@ -881,26 +881,36 @@ function parseIemCsv(text){
 }
 function numObs(v){if(v==null||v===''||v==='M'||v==='T')return null;const n=Number(v);return Number.isFinite(n)?n:null;}
 async function loadHistoricalSurfaceObservations(){
- const start='2026-12-29T18:00:00Z',end='2026-12-30T07:00:00Z';
- const base='https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py';
- const params=new URLSearchParams({station:HISTORICAL_STATIONS.join(','),data:'tmpf,dwpf,drct,sknt,gust,vsby,skyc1,skyc2,skyc3,skyc4,wxcodes,metar',sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',elev:'yes',missing:'empty',trace:'T',direct:'no'});
- [1,3,4].forEach(x=>params.append('report_type',String(x)));
- const r=await fetch(base+'?'+params.toString(),{cache:'no-store'});
- if(!r.ok)throw Error('IEM historical ASOS/AWOS HTTP '+r.status);
- historicalObsRows=parseIemCsv(await r.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust),vsby:numObs(x.vsby)})).filter(x=>x.station&&x.valid);
- // Try the same IEM archive service for the Colchester Reef VTWAC platform; retain it only if returned.
- try{
-  const p=new URLSearchParams({station:'UVM02',network:'VTWAC',data:'tmpf,dwpf,drct,sknt,gust,vsby,metar',sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',missing:'empty'});
-  [1,3,4].forEach(x=>p.append('report_type',String(x)));
-  const reef=await fetch(base+'?'+p.toString(),{cache:'no-store'});
-  if(reef.ok){const rr=parseIemCsv(await reef.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust)})).filter(x=>x.station&&x.valid);historicalObsRows.push(...rr);}
- }catch(e){console.warn('Historical UVM02 archive query:',e);}
- drawHistoricalStations(null);
- const counts=new Set(historicalObsRows.map(x=>x.station));
- $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · IEM archive';
- return historicalObsRows;
-}
-function historicalObservationAt(validTime){
+  const start='2026-12-29T18:00:00Z',end='2026-12-30T07:00:00Z';
+  const base='https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py';
+  const data='tmpf,dwpf,drct,sknt,gust,vsby,skyc1,skyc2,skyc3,skyc4,wxcodes,metar';
+  const batches=[HISTORICAL_STATIONS.slice(0,3),HISTORICAL_STATIONS.slice(3,6),HISTORICAL_STATIONS.slice(6,9),HISTORICAL_STATIONS.slice(9)];
+  const collected=[];
+  for(const stations of batches){
+   const params=new URLSearchParams({station:stations.join(','),data,sts:start,ets:end,tz:'UTC',format:'onlycomma',latlon:'yes',elev:'yes',missing:'empty',trace:'T',direct:'no'});
+   [1,3,4].forEach(x=>params.append('report_type',String(x)));
+   let response=null,lastError=null;
+   for(let attempt=0;attempt<4;attempt++){
+    try{
+     response=await fetch(base+'?'+params.toString(),{cache:'no-store'});
+     if(response.ok)break;
+     if(response.status!==429&&response.status<500)throw Error('IEM historical ASOS/AWOS HTTP '+response.status);
+     lastError=Error('IEM historical ASOS/AWOS HTTP '+response.status);
+    }catch(e){lastError=e;if(!/429|5\d\d|Failed to fetch|NetworkError/i.test(e.message||''))throw e;}
+    await new Promise(resolve=>setTimeout(resolve,Math.min(12000,1500*Math.pow(2,attempt))));
+   }
+   if(!response||!response.ok)throw lastError||Error('IEM historical ASOS/AWOS request failed');
+   const parsed=parseIemCsv(await response.text()).map(x=>({...x,valid:x.valid||x.time||x.utc_valid,tmpf:numObs(x.tmpf),dwpf:numObs(x.dwpf),drct:numObs(x.drct),sknt:numObs(x.sknt),gust:numObs(x.gust),vsby:numObs(x.vsby)})).filter(x=>x.station&&x.valid);
+   collected.push(...parsed);
+   await new Promise(resolve=>setTimeout(resolve,1200));
+  }
+  historicalObsRows=collected;
+  drawHistoricalStations(null);
+  const counts=new Set(historicalObsRows.map(x=>x.station));
+  $('stationLayerStatus').textContent='Historical observations · '+counts.size+' stations · '+historicalObsRows.length+' reports · IEM archive';
+  return historicalObsRows;
+ }
+ function historicalObservationAt(validTime){
  if(!validTime||!historicalObsRows.length)return null;
  const target=new Date(validTime).getTime();let best=null,delta=Infinity;
  for(const x of historicalObsRows){
