@@ -785,12 +785,13 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
   {ok:dgzLevels>=1,pass:'At least 1 saturated dendritic-growth-zone level ('+dgzLevels+' levels)',fail:'No saturated dendritic-growth-zone level detected ('+dgzLevels+' levels)'}
  ];
  const failed=checks.filter(x=>!x.ok),reasons=failed.map(x=>x.fail);
+ const passed=checks.length-failed.length,minimum=caseReviewActive?4:5;
  $('screenCount').textContent=failed.length?failed.length+' of '+checks.length+' checks unmet':'All '+checks.length+' checks met';
  $('screenReasons').innerHTML=checks.map(x=>'<li style="margin:5px 0;color:'+(x.ok?'var(--green)':'var(--gold)')+'">'+(x.ok?'✓ ':'✕ ')+(x.ok?x.pass:x.fail)+'</li>').join('');
- if(failed.length>1){
-  $('screenStatus').textContent='Checks not met';$('screenDetail').textContent=failed.length+' of 6 screening checks not met · need at least 5 of 6';$('screenStatus').style.color='var(--gold)';
+ if(passed<minimum){
+  $('screenStatus').textContent='Checks not met';$('screenDetail').textContent=passed+'/6 checks met · need '+minimum+'/6'+(caseReviewActive?' for archive cloud/snow depiction':' for live depiction');$('screenStatus').style.color='var(--gold)';
   $('fetchTag').textContent='No corridor';
-  $('fetchText').textContent='Lake-effect gate closed: '+reasons.join('; ')+'. No cloud/snow corridor drawn. These are experimental screening thresholds, not calibrated probabilities.';
+  $('fetchText').textContent='Lake-effect gate closed: '+reasons.join('; ')+'. No cloud/snow corridor drawn. '+(caseReviewActive?'Archive depiction requires at least 4 of 6 checks. ':'Live depiction requires at least 5 of 6 checks. ')+'These are experimental screening thresholds, not calibrated probabilities.';
   return;
  }
  const down=((dir+180)%360)*Math.PI/180,cx=44.27,cy=-73.32;
@@ -809,7 +810,7 @@ function updateLakeEffectCorridor(dir,vectorSpeed,meanSpeed,axisPct,forecastHour
   // Snow core uses the same thin-casing treatment and a lighter fill.
   L.polygon(snowCoords,{color:'#061522',weight:6,opacity:.95,fillColor:'#061522',fillOpacity:0,interactive:false}).addTo(corridorLayerGroup);
   snowLayer=L.polygon(snowCoords,{color:'#fff2a8',weight:2.5,opacity:1,dashArray:'7 4',fillColor:'#ffe66d',fillOpacity:.24}).addTo(corridorLayerGroup).bindTooltip('Conditional snow-favored core · saturated DGZ detected; not a snowfall forecast');
- $('screenStatus').textContent='Ingredients present · '+(6-failed.length)+'/6';$('screenDetail').textContent=failed.length===0?'All 6 screening ingredients present; cloud/snow still unconfirmed':'At least 5 of 6 screening ingredients present; cloud/snow still unconfirmed';$('screenStatus').style.color='var(--green)';
+ $('screenStatus').textContent='Ingredients present · '+passed+'/6';$('screenDetail').textContent=passed===6?'All 6 screening ingredients present; cloud/snow still unconfirmed':(caseReviewActive?'Archive threshold met (≥4 of 6)':'Live threshold met (≥5 of 6)')+'; cloud/snow still unconfirmed';$('screenStatus').style.color=passed>=minimum?'var(--green)':'var(--gold)';
  $('fetchTag').textContent='Fetch '+fetchKm.toFixed(0)+' km · '+Math.round(axisPct)+'% N–S';setRiskCard('windCard',fetchKm>=25&&vectorSpeed>=8?'red':fetchKm>=15?'orange':fetchKm>=8?'yellow':'green');
  $('fetchText').textContent='Full-grid GLWU vector mean points downwind toward '+Math.round((dir+180)%360)+'°. Mean wind '+meanSpeed.toFixed(1)+' kt; vector wind '+vectorSpeed.toFixed(1)+' kt; moist levels '+moistLevels+', saturated DGZ levels '+dgzLevels+'. Estimated directional fetch '+fetchKm.toFixed(1)+' km. Experimental gate; confirm with radar and observations.';
 }
