@@ -27,6 +27,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 #error b{color:#fff;font-size:17px;margin-bottom:8px}
 @media(max-width:1250px){main{grid-template-columns:1fr 1fr}.panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel h2,.panel .full{grid-column:1/-1}footer{grid-column:1/-1}}@media(max-width:760px){main{grid-template-columns:1fr}.viewer{min-height:58vh}.map-wrap{min-height:480px}.panel{grid-template-columns:1fr}}
  .map-wrap{min-height:650px;border:1px solid #263d51;border-radius:14px;overflow:hidden;background:#0c1a27;display:flex;flex-direction:column}.map-head{padding:12px 14px;font-size:13px;color:#c8d9e7;border-bottom:1px solid #263d51}#map{flex:1;min-height:500px;background:#172b3b}.city-readouts{max-height:145px;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.city-readout{font-size:11px;color:#a9bfd1;display:flex;justify-content:space-between;gap:8px}.city-readout b{color:#fff;font-variant-numeric:tabular-nums}.city-tag{background:#07111beF;color:#fff;border:1px solid #75b9e8;border-radius:5px;padding:2px 5px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #000}.leaflet-container{font:12px Inter,system-ui,sans-serif}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#102334;color:#e7f0f8}.leaflet-control-attribution{font-size:9px!important}@media(max-width:1100px){.map-wrap{min-height:480px}#map{min-height:340px}}
+.city-label{position:relative;background:rgba(5,16,27,.95);color:#fff;border:1px solid #8bd0ff;border-radius:6px;padding:5px 8px;font-size:12px;font-weight:750;line-height:1.2;white-space:nowrap;box-shadow:0 2px 9px #000;text-align:center;transform:translate(-50%,-100%);pointer-events:none}.city-label small{display:block;color:#bfe6ff;font-size:11px;font-weight:650;margin-top:2px}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -45,6 +46,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
 <div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option></select></div>
+<div class="full"><label for="basemapToggle">Geographic base map <input id="basemapToggle" type="checkbox" checked style="width:auto;accent-color:#55b5f3"></label><div class="note">OpenStreetMap roads, towns and water beneath the precipitation grid.</div></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show cumulative QPE. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
@@ -66,7 +68,7 @@ scene.add(new THREE.HemisphereLight(0xb9dcf5,0x182535,2));
 const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180);scene.add(key);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
-let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,cityLabels=[],currentPerspective="vt";
+let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,cityLabels=[],baseMapMesh=null,currentPerspective="vt";
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
