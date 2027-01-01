@@ -29,6 +29,8 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 @media(max-width:1250px){main{grid-template-columns:1fr 1fr}.panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel h2,.panel .full{grid-column:1/-1}footer{grid-column:1/-1}}@media(max-width:760px){main{grid-template-columns:1fr}.viewer{min-height:58vh}.map-wrap{min-height:480px}.panel{grid-template-columns:1fr}}
  .map-wrap{min-height:650px;border:1px solid #263d51;border-radius:14px;overflow:hidden;background:#0c1a27;display:flex;flex-direction:column}.map-head{padding:12px 14px;font-size:13px;color:#c8d9e7;border-bottom:1px solid #263d51}#map{flex:1;min-height:500px;background:#172b3b}.city-readouts{max-height:145px;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.city-readout{font-size:11px;color:#a9bfd1;display:flex;justify-content:space-between;gap:8px}.city-readout b{color:#fff;font-variant-numeric:tabular-nums}.city-tag{background:#07111beF;color:#fff;border:1px solid #75b9e8;border-radius:5px;padding:2px 5px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #000}.leaflet-container{font:12px Inter,system-ui,sans-serif}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#102334;color:#e7f0f8}.leaflet-control-attribution{font-size:9px!important}@media(max-width:1100px){.map-wrap{min-height:480px}#map{min-height:340px}}
 .city-label{position:relative;background:rgba(5,16,27,.95);color:#fff;border:1px solid #8bd0ff;border-radius:6px;padding:5px 8px;font-size:12px;font-weight:750;line-height:1.2;white-space:nowrap;box-shadow:0 2px 9px #000;text-align:center;transform:translate(-50%,-100%);pointer-events:none}.city-label small{display:block;color:#bfe6ff;font-size:11px;font-weight:650;margin-top:2px}
+.city-picker{border:1px solid #263d51;border-radius:10px;padding:10px;background:#0a1722}.city-picker-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.city-picker-head strong{font-size:12px;color:#d9e8f4}.city-picker-actions{display:flex;gap:6px}.city-picker-actions button{font-size:10px;padding:4px 7px}.city-picker-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;max-height:220px;overflow:auto}.city-picker-list label{display:flex;align-items:center;justify-content:flex-start;gap:6px;margin:0;font-size:11px;color:#c2d5e4;cursor:pointer}.city-picker-list input{accent-color:#58b7ec}
+
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -49,6 +51,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
 <div class="full"><label for="qpeMode">Variable</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option><option value="snow">Experimental cumulative snowfall</option></select></div>
 
+<div class="full city-picker"><div class="city-picker-head"><strong>MAP CITY LABELS</strong><div class="city-picker-actions"><button type="button" id="citiesAll">All</button><button type="button" id="citiesNone">None</button></div></div><div class="city-picker-list" id="cityPickerList"><span class="note">Load case data to choose cities.</span></div><div class="note" style="margin-top:7px">Choose which city snowfall values appear on the map. Export displays at most six selected labels to keep the regional view readable.</div></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show the selected liquid, snowfall, or ratio field. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
@@ -80,6 +83,7 @@ const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
 let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,cityLabels=[],baseMapMesh=null,currentPerspective="vt";
+const cityVisibility=new Map();
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function selectedFrames(){
@@ -97,6 +101,7 @@ function selectedMax(){
  return payload.max_in;
 }
 function displayUnit(){return $("qpeMode").value==="ratio"?":1":"in"}
+function localTime(utc){const d=new Date(utc);if(Number.isNaN(d.getTime()))return utc;return new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(d);}
 function displayLabel(i){
  const mode=$("qpeMode").value;
  if(mode==="snow")return "Cumulative experimental snowfall · Hour "+(i+1);
@@ -123,7 +128,10 @@ async function addBaseMap(){
 }
 function initCityLabels(){
  cityLabels=[];
- payload.cities.forEach(city=>{
+ const list=$("cityPickerList");list.innerHTML="";
+ payload.cities.forEach((city,index)=>{
+  if(!cityVisibility.has(city.name))cityVisibility.set(city.name,index<6);
+  const choice=document.createElement("label");const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!cityVisibility.get(city.name);cb.dataset.city=city.name;cb.addEventListener("change",()=>{cityVisibility.set(city.name,cb.checked);syncCityVisibility()});choice.append(cb,document.createTextNode(city.name));list.appendChild(choice);
   const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— "+displayUnit()+"</small>";
   const label=new CSS2DObject(el);label.position.set(city.x_km+4,city.y_km+4,40);scene.add(label);
   const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km+4,city.y_km+4,38)]);
@@ -131,7 +139,14 @@ function initCityLabels(){
   const dot=new THREE.Mesh(new THREE.SphereGeometry(.55,8,8),new THREE.MeshBasicMaterial({color:0x8bd0ff,depthTest:false}));dot.position.set(city.x_km,city.y_km,.3);dot.renderOrder=11;scene.add(dot);
   cityLabels.push({label,element:el,city,line,dot});
  });
+ syncCityVisibility();
 }
+function syncCityVisibility(){
+ cityLabels.forEach(({label,line,dot,city})=>{const on=!!cityVisibility.get(city.name);label.visible=on;line.visible=on;dot.visible=on;});
+ document.querySelectorAll("#cityPickerList input").forEach(cb=>cb.checked=!!cityVisibility.get(cb.dataset.city));
+}
+$("citiesAll").addEventListener("click",()=>{payload?.cities.forEach(c=>cityVisibility.set(c.name,true));syncCityVisibility()});
+$("citiesNone").addEventListener("click",()=>{payload?.cities.forEach(c=>cityVisibility.set(c.name,false));syncCityVisibility()});
 function updateCityReadouts(i){
  const vals=selectedFrames()[i]||[];
  cityLabels.forEach(({label,element,city,line})=>{
@@ -147,7 +162,7 @@ function renderFrame(i){
  if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
  for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
- $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent=displayLabel(i);
+ $("validTime").textContent=localTime(payload.times[i]||"—")+" · "+(payload.times[i]||"");$("frameLabel").textContent=displayLabel(i);
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" "+displayUnit();$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
@@ -163,7 +178,7 @@ async function loadData(){
  mesh=new THREE.InstancedMesh(geometry,material,n);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
  const minX=Math.min(...payload.x_km),maxX=Math.max(...payload.x_km),minY=Math.min(...payload.y_km),maxY=Math.max(...payload.y_km);
  const cx=(minX+maxX)/2,cy=(minY+maxY)/2;mesh.position.set(0,0,0);
- const span=Math.max(maxX-minX,maxY-minY),fitDistance=span*2.05;
+ const span=Math.max(maxX-minX,maxY-minY),fitDistance=span*1.58;
  camera.position.set(0,-fitDistance*.79,fitDistance*.62);camera.up.set(0,0,1);camera.near=.1;camera.far=span*20;camera.updateProjectionMatrix();controls.target.set(0,0,0);controls.update();
  $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();await addBaseMap();
  $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" "+displayUnit();error.style.display="none";renderFrame(0);
@@ -190,14 +205,14 @@ function exportCanvas(i){
  ctx.textAlign="left";ctx.fillStyle="#f0cf7c";ctx.font="800 11px Arial";ctx.fillText("NATIONAL WEATHER SERVICE",88,27);
  ctx.fillStyle="#fff";ctx.font="700 27px Arial";ctx.fillText($("exportTitle").value.trim()||"Storm Total Snowfall Analysis",88,59);
  ctx.fillStyle="#d3e4f1";ctx.font="600 13px Arial";ctx.fillText("NWS BURLINGTON, VERMONT  |  "+(payload.perspective_title||""),88,82);
- ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font="700 15px Arial";ctx.fillText("VALID "+(payload.times[i]||""),W-28,42);
+ ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font="700 15px Arial";ctx.fillText("VALID "+localTime(payload.times[i]||""),W-28,42);
  ctx.fillStyle="#f0cf7c";ctx.font="700 11px Arial";ctx.fillText("EXPERIMENTAL MRMS-DERIVED SNOWFALL",W-28,65);
  // Full scene is letterboxed into a dedicated map area so no part of the state is cropped.
- ctx.fillStyle="#dce5ec";ctx.fillRect(0,sceneTop,W,sceneH);
+ ctx.fillStyle="#071522";ctx.fillRect(0,sceneTop,W,sceneH);
  const scale=Math.min(W/src.width,sceneH/src.height),dw=src.width*scale,dh=src.height*scale,dx=(W-dw)/2,dy=sceneTop+(sceneH-dh)/2;
  ctx.drawImage(src,dx,dy,dw,dh);
  // Recreate city callouts because CSS2D labels are not included in WebGL capture.
- cityLabels.forEach(({label,city})=>{const p=label.position.clone().project(camera);if(p.z< -1||p.z>1||p.x< -1||p.x>1||p.y< -1||p.y>1)return;
+ cityLabels.filter(({city})=>cityVisibility.get(city.name)).slice(0,6).forEach(({label,city})=>{const p=label.position.clone().project(camera);if(p.z< -1||p.z>1||p.x< -1||p.x>1||p.y< -1||p.y>1)return;
   const x=dx+(p.x+1)*.5*dw,y=dy+(-p.y+1)*.5*dh,v=(selectedFrames()[i]||[])[city.cell_index],value=(v===null||v===undefined)?"—":Number(v).toFixed(1)+" "+displayUnit();
   ctx.font="700 12px Arial";const tw=Math.max(ctx.measureText(city.name).width,ctx.measureText(value).width)+16,th=35;
   ctx.fillStyle="rgba(5,20,34,.94)";ctx.strokeStyle="#d6eaf8";ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(x-tw/2,y-th,tw,th,5);ctx.fill();ctx.stroke();
