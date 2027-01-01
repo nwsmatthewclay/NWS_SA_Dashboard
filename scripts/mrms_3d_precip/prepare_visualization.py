@@ -161,6 +161,25 @@ def load_daily_slr(lat, lon):
    xy=geom["coordinates"]; points.append({"site":str(props.get("site","")),"lon":float(xy[0]),"lat":float(xy[1])})
  return fields,points,grid,bias
 
+
+def spatial_triplet_groups(x_km, y_km):
+ """Partition every point into spatially local groups of three using Morton order."""
+ x=np.asarray(x_km,dtype=float); y=np.asarray(y_km,dtype=float); n=len(x)
+ if n==0: return []
+ # Quantize projected coordinates, then interleave x/y bits for a locality-preserving
+ # Z-order curve. Consecutive points are spatial neighbors rather than arbitrary samples.
+ qx=np.clip(np.rint((x-x.min())/max(np.ptp(x),1e-9)*65535),0,65535).astype(np.uint32)
+ qy=np.clip(np.rint((y-y.min())/max(np.ptp(y),1e-9)*65535),0,65535).astype(np.uint32)
+ def spread(v):
+  v=(v|(v<<8))&0x00FF00FF
+  v=(v|(v<<4))&0x0F0F0F0F
+  v=(v|(v<<2))&0x33333333
+  v=(v|(v<<1))&0x55555555
+  return v
+ order=np.argsort(spread(qx)|(spread(qy)<<1),kind="stable")
+ group_count=max(1,int(round(n/3)))
+ return [g.astype(int) for g in np.array_split(order,group_count)]
+
 def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
  if not len(sel): raise RuntimeError(f"No MRMS grid cells selected for {key}")
@@ -189,19 +208,30 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   raw_snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*slr_grid,0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
  raw_snow_frames=np.cumsum(raw_snow_hourly,axis=0)
+ # Preserve every selected MRMS sample while averaging spatially adjacent
+ # triplets into a second, lower-resolution representation.
+ groups=spatial_triplet_groups(xx,yy)
+ avg_x=np.asarray([float(np.mean(xx[g])) for g in groups],dtype=np.float32)
+ avg_y=np.asarray([float(np.mean(yy[g])) for g in groups],dtype=np.float32)
+ avg_raw_frames=np.stack([np.nanmean(raw_frames[:,g],axis=1) for g in groups],axis=1)
+ avg_snow_frames=np.stack([np.nanmean(snow_frames[:,g],axis=1) for g in groups],axis=1)
  snow_peak=float(np.nanmax(snow_frames))
  peak=float(np.nanmax(corrected_frames))
  raw_peak=float(np.nanmax(raw_frames))
- tree=cKDTree(np.column_stack([x,y])); cityrows=[]
+ tree=cKDTree(np.column_stack([x,y])); avg_tree=cKDTree(np.column_stack([avg_x,avg_y])); cityrows=[]
  for name,clat,clon in CITIES[key]:
-  ux,uy=tr.transform(clon,clat); _,nearest=tree.query([ux,uy])
-  cityrows.append({"name":name,"lat":clat,"lon":clon,"x_km":round((ux-cx)/1000,3),"y_km":round((uy-cy)/1000,3),"cell_index":int(nearest)})
+  ux,uy=tr.transform(clon,clat); _,nearest=tree.query([ux,uy]); _,avg_nearest=avg_tree.query([(ux-cx)/1000,(uy-cy)/1000])
+  cityrows.append({"name":name,"lat":clat,"lon":clon,"x_km":round((ux-cx)/1000,3),"y_km":round((uy-cy)/1000,3),"cell_index":int(nearest),"avg_cell_index":int(avg_nearest)})
  map_bounds=(float(np.min(lon[idx])),float(np.max(lon[idx])),float(np.min(lat[idx])),float(np.max(lat[idx])))
  tiles=basemap_tiles(map_bounds,key,tr,cx,cy)
  boundary_lines=projected_boundary_lines(boundaries,tr,cx,cy)
  out={"perspective":key,"perspective_title":"Vermont" if key=="vt" else ("Northern New York" if key=="ny" else "Vermont + Northern New York"),
   "counties":14 if key=="vt" else (4 if key=="ny" else 18),"product":"MRMS MultiSensor QPE 01H Pass2","projection":"EPSG:26918",
   "times":d["valid_times"].astype(str).tolist(),"x_km":np.round(xx,3).tolist(),"y_km":np.round(yy,3).tolist(),
+  "avg_x_km":np.round(avg_x,3).tolist(),"avg_y_km":np.round(avg_y,3).tolist(),
+  "avg_group_sizes":[int(len(g)) for g in groups],"avg_source_cells_preserved":int(sum(len(g) for g in groups)),
+  "avg_raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in avg_raw_frames],
+  "avg_snow_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in avg_snow_frames],
   "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in corrected_frames],
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
@@ -225,7 +255,7 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
   with gzip.GzipFile(fileobj=f,mode="wb",compresslevel=6,mtime=0) as gz:gz.write(json.dumps(out,separators=(",",":"),allow_nan=False).encode())
- print(f"{key}: {len(sel)} source cells, {len(idx)} display cells, {len(cityrows)} cities, corrected peak {peak:.3f} in (raw {raw_peak:.3f} in)")
+ print(f"{key}: {len(sel)} source cells, {len(idx)} original cells, {len(groups)} averaged groups (all source cells retained), {len(cityrows)} cities, corrected peak {peak:.3f} in (raw {raw_peak:.3f} in)")
 def main():
  p=argparse.ArgumentParser();p.add_argument("--input",default="mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz");p.add_argument("--output-dir",default="mrms-3d/data");p.add_argument("--boundary-cache",default="mrms_3d_case/boundary_cache");p.add_argument("--max-cells",type=int,default=18000);a=p.parse_args()
  d=np.load(a.input);masks,boundaries=county_masks(d["latitude"],d["longitude"],Path(a.boundary_cache));out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
