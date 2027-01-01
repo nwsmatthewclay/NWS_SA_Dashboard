@@ -40,16 +40,16 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 
 <aside class="panel">
 <h2 class="full">CASE DISPLAY</h2>
-<div class="metric"><span>Peak cumulative QPE in current frame</span><b id="maxValue">— in</b></div>
+<div class="metric"><span>Peak value in current frame</span><b id="maxValue">— in</b></div>
 <div class="metric"><span>Valid time frame</span><b id="frameValue">— / 72</b></div>
 <div class="full"><label for="frame"><span>Time step</span><span id="timeStep">—</span></label><input id="frame" type="range" min="0" max="71" value="0" disabled></div>
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
-<div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option></select></div>
+<div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option><option value="snow">Experimental cumulative snowfall</option><option value="ratio">Observed snow-to-liquid ratio</option></select></div>
 
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
-<div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show cumulative QPE. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
+<div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show the selected liquid, snowfall, or ratio field. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
 <div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2.</div>
 </aside>
 <footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values.</footer>
@@ -88,7 +88,7 @@ function initCityLabels(){
 function updateCityReadouts(i){
  const vals=selectedFrames()[i]||[];
  cityLabels.forEach(({label,element,city,line})=>{
-  const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
+  const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" "+displayUnit();
   element.innerHTML=city.name+"<small>"+value+"</small>";
   const h=(v===null||v===undefined)?0:Math.max(.16,Math.sqrt(Math.max(0,Number(v))/Math.max(selectedMax(),.01))*24*Number($("heightScale").value));
   const labelZ=Math.max(34,24*Number($("heightScale").value)+10);
@@ -100,16 +100,16 @@ function renderFrame(i){
  if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
  for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
- $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative liquid QPE · Hour "+(i+1)+" (hours 1–"+(i+1)+")";
- $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
+ $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent=displayLabel(i);
+ $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" "+displayUnit();$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
  try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}cityLabels.forEach(x=>{scene.remove(x.label);scene.remove(x.line);scene.remove(x.dot);x.line.geometry.dispose();x.line.material.dispose();x.dot.geometry.dispose();x.dot.material.dispose();});cityLabels=[];const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
- payload=JSON.parse(textData);if(!payload.frames_in?.length||!payload.x_km?.length||!payload.cities?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
- const n=payload.x_km.length;if(payload.frames_in.some(row=>row.length!==n))throw new Error("QPE frame length does not match coordinate arrays.");
+ payload=JSON.parse(textData);if(!payload.frames_in?.length||!payload.x_km?.length||!payload.cities?.length||!payload.snow_frames_in?.length||!payload.ratio_frames?.length)throw new Error("The data file is missing coordinate, QPE, snowfall, or ratio arrays.");
+ const n=payload.x_km.length;if(payload.frames_in.some(row=>row.length!==n)||payload.snow_frames_in.some(row=>row.length!==n)||payload.ratio_frames.some(row=>row.length!==n))throw new Error("A display frame length does not match coordinate arrays.");
  const spacing=Number(payload.hex_radius_km)||0.58;
  const geometry=new THREE.CylinderGeometry(spacing,spacing,1,6,1,false);geometry.rotateX(Math.PI/2);
  material=new THREE.MeshStandardMaterial({roughness:.58,metalness:.03,transparent:true,opacity:Number($("opacity").value)});
@@ -118,12 +118,12 @@ async function loadData(){
  mesh.position.set(0,0,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
  $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();await addBaseMap();
- $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";error.style.display="none";renderFrame(0);
- }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
+ $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" "+displayUnit();error.style.display="none";renderFrame(0);
+ }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/"+currentPerspective+"_qpe_visualization.json.gz</small>"}
 }
 $("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});
 $("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
-$("qpeMode").addEventListener("change",()=>{if(payload){$("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";renderFrame(frame);}});
+$("qpeMode").addEventListener("change",()=>{if(payload){$("legendMax").textContent=Number(selectedMax()).toFixed(2)+" "+displayUnit();renderFrame(frame);}});
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
