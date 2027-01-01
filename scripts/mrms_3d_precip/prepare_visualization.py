@@ -120,44 +120,31 @@ def clean_altona_wind_artifact(lat,lon,hourly_mm,transformer):
  return cleaned,replacements
 
 
-def load_cocorahs_slr(lat, lon, transformer):
- """Interpolate quality-controlled event SLR observations to MRMS display cells."""
- import csv
- source = Path(__file__).with_name("cocorahs_event_slr_qc.csv")
- rows = list(csv.DictReader(source.open(newline="", encoding="utf-8")))
- if len(rows) < 5:
-  raise RuntimeError(f"Only {len(rows)} quality-controlled CoCoRaHS SLR stations found")
- st_lat = np.array([float(r["latitude"]) for r in rows])
- st_lon = np.array([float(r["longitude"]) for r in rows])
- st_slr = np.array([float(r["slr"]) for r in rows])
- sx, sy = transformer.transform(st_lon, st_lat)
- gx, gy = transformer.transform(np.where(np.asarray(lon)>180,np.asarray(lon)-360,np.asarray(lon)), np.asarray(lat))
- station_xy = np.column_stack([sx, sy])
- grid_xy = np.column_stack([gx, gy])
- tree = cKDTree(station_xy)
- k = min(8, len(rows))
- distances, indices = tree.query(grid_xy, k=k)
- if k == 1:
-  distances, indices = distances[:, None], indices[:, None]
- max_distance_m = 75000.0
- ratios = np.full(len(grid_xy), np.nan, dtype=np.float32)
- for i, (dd, ii) in enumerate(zip(distances, indices)):
-  use = dd <= max_distance_m
-  if not np.any(use):
-   continue
-  d = dd[use]
-  vals = st_slr[ii[use]]
-  exact = d < 1.0
-  if np.any(exact):
-   ratios[i] = float(np.mean(vals[exact]))
-  else:
-   weights = 1.0 / np.maximum(d, 1000.0)**2
-   ratios[i] = float(np.sum(vals * weights) / np.sum(weights))
- unsupported = ~np.isfinite(ratios)
- if unsupported.any():
-  _, nearest_i = tree.query(grid_xy[unsupported], k=1)
-  ratios[unsupported] = st_slr[nearest_i]
- return np.clip(ratios, 3.0, 35.0), rows, int(unsupported.sum()), float(np.median(st_slr)), float(np.mean(st_slr))
+def load_daily_slr(lat, lon):
+ """Bilinearly sample three geographically registered daily SLR grids."""
+ import json
+ from scipy.ndimage import map_coordinates
+ root=Path(__file__).resolve().parents[2]
+ grid_path=root/"scripts"/"mrms_3d_precip"/"daily_slr_grids.json"
+ station_path=root/"scripts"/"mrms_3d_precip"/"DailySnowRatio.json"
+ grid=json.loads(grid_path.read_text(encoding="utf-8"))
+ bounds=grid["bounds"]; width=int(grid["width"]); height=int(grid["height"])
+ west,east,south,north=(float(bounds[k]) for k in ("west","east","south","north"))
+ lon=np.where(np.asarray(lon,dtype=float)>180,np.asarray(lon,dtype=float)-360,np.asarray(lon,dtype=float))
+ lat=np.asarray(lat,dtype=float)
+ col=(lon-west)/(east-west)*(width-1); row=(north-lat)/(north-south)*(height-1)
+ coords=np.vstack([row.ravel(),col.ravel()]); fields={}
+ for day in ("day1","day2","day3"):
+  arr=np.asarray(grid["days"][day],dtype=np.float32)
+  if arr.shape!=(height,width): raise RuntimeError(f"{day} SLR grid shape {arr.shape} != {(height,width)}")
+  fields[day]=np.clip(map_coordinates(arr,coords,order=1,mode="nearest"),0.1,35.0).astype(np.float32)
+ stations=json.loads(station_path.read_text(encoding="utf-8"))
+ points=[]
+ for feature in stations.get("features",[]):
+  props=feature.get("properties",{}); geom=feature.get("geometry",{})
+  if geom.get("type")=="Point" and len(geom.get("coordinates",[]))>=2:
+   xy=geom["coordinates"]; points.append({"site":str(props.get("site","")),"lon":float(xy[0]),"lat":float(xy[1])})
+ return fields,points,grid
 
 def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
@@ -176,12 +163,12 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  cumulative_mm=np.cumsum(np.where(np.isfinite(hourly_mm),hourly_mm,0.0),axis=0)
  raw_frames=cumulative_mm[:,idx]*MM_TO_IN
  corrected_frames=raw_frames*BIAS_FACTOR
- slr_grid,slr_stations,slr_nearest_fallback,slr_median,slr_mean=load_cocorahs_slr(lat[idx],lon[idx],tr)
+ daily_slr,slr_stations,slr_grid_meta=load_daily_slr(lat[idx],lon[idx])
  snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
- ratio_frames=np.broadcast_to(slr_grid,(hourly_mm.shape[0],len(idx))).copy().astype(np.float32)
+ ratio_frames=np.zeros((hourly_mm.shape[0],len(idx)),dtype=np.float32)
  for hour in range(hourly_mm.shape[0]):
-  if hour < 13:
-   continue
+  day_key="day1" if hour<24 else ("day2" if hour<48 else "day3")
+  slr_grid=daily_slr[day_key]; ratio_frames[hour]=slr_grid
   snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*slr_grid,0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
  snow_peak=float(np.nanmax(snow_frames))
@@ -198,9 +185,11 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
   "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
-  "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Quality-controlled CoCoRaHS event snowfall divided by snowfall SWE; inverse-distance weighted from up to 8 stations within 75 km, then nearest-station fallback at outer grid cells.",
-  "snow_ratio_station_count":len(slr_stations),"snow_ratio_station_slr_median":round(slr_median,2),"snow_ratio_station_slr_mean":round(slr_mean,2),"snow_ratio_nearest_fallback_cells":slr_nearest_fallback,
-  "snowfall_method":"Quality-controlled event-wide CoCoRaHS SLR grid × bias-corrected hourly MRMS liquid QPE; one constant spatial SLR field applied to all 72 hours.",
+  "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Three separate daily NWS Burlington observed-SLR image grids, bilinearly sampled to MRMS cells; each grid applied only to its matching 24-hour period.",
+  "snow_ratio_station_count":len(slr_stations),"snow_ratio_station_slr_median":None,"snow_ratio_station_slr_mean":None,"snow_ratio_nearest_fallback_cells":0,
+  "snow_ratio_daily_periods":{"day1":"2026-12-28 12Z to 2026-12-29 12Z (7 AM–7 AM EST)","day2":"2026-12-29 12Z to 2026-12-30 12Z (7 AM–7 AM EST)","day3":"2026-12-30 12Z to 2026-12-31 12Z (7 AM–7 AM EST)"},
+  "snow_ratio_grid_source":slr_grid_meta["method"],"snow_ratio_grid_bounds":slr_grid_meta["bounds"],"snow_ratio_station_locations":slr_stations,
+  "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed-SLR grid; three independent 24-hour ratio fields applied across the 72-hour case.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
