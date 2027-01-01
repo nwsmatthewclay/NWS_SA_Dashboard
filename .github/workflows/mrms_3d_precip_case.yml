@@ -85,7 +85,7 @@ jobs:
         run: |
           python scripts/mrms_3d_precip/prepare_visualization.py \
             --input mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz \
-            --output mrms-3d/data/qpe_visualization.json.gz \
+            --output-dir mrms-3d/data \\\n            --boundary-cache mrms_3d_case/boundary_cache \
             --max-cells 18000
 
       # Preserve the complete scientific source data even if publishing the
