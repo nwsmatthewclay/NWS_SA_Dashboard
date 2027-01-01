@@ -169,9 +169,9 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
  ratio_frames=np.zeros_like(snow_hourly,dtype=np.float32)
  for hour in range(hourly_mm.shape[0]):
-  if hour < 12:
+  if hour < 13:
    continue
-  period=min((hour-12)//24,2)
+  period=min((hour-13)//24,2)
   ratio_frames[hour]=ratio_periods[period]
   snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*ratio_periods[period],0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
@@ -190,7 +190,7 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
   "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
   "snow_max_in":round(snow_peak,3),"snow_ratio_periods":[{"start":"2026-12-28T12:00:00Z","end":"2026-12-29T12:00:00Z"},{"start":"2026-12-29T12:00:00Z","end":"2026-12-30T12:00:00Z"},{"start":"2026-12-30T12:00:00Z","end":"2026-12-31T12:00:00Z"}],
-  "snowfall_method":"Experimental image-derived spatial snow ratio × bias-corrected hourly liquid QPE; first 12 frames forced to zero.",
+  "snowfall_method":"Experimental image-derived spatial snow ratio × bias-corrected hourly liquid QPE; first 13 frames forced to zero.",
   "snow_ratio_georeference":"Approximate linear lon/lat extent; not GIS georeferenced. Validate visually before operational use.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
