@@ -170,7 +170,7 @@ function updateCityReadouts(i){
  });
 }
 function renderFrame(i){
- if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
+ if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];mesh.count=vals.length;let peak=0;const displayMax=selectedMax();
  const averaged=$("qpeMode").value.endsWith("_avg"),px=averaged?payload.avg_x_km:payload.x_km,py=averaged?payload.avg_y_km:payload.y_km;
  for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(averaged?Math.sqrt(3):1,averaged?Math.sqrt(3):1,h);m.setPosition(px[n],py[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
