@@ -1,0 +1,83 @@
+name: MRMS 3D Precipitation Case Download
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_utc:
+        description: "Inclusive UTC start (YYYY-MM-DDTHH:00:00Z)"
+        required: true
+        default: "2026-12-28T00:00:00Z"
+        type: string
+      end_utc:
+        description: "Exclusive UTC end (YYYY-MM-DDTHH:00:00Z)"
+        required: true
+        default: "2026-12-31T00:00:00Z"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mrms-3d-precip-case
+  cancel-in-progress: false
+
+jobs:
+  download-and-subset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install system GRIB dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeccodes0 libeccodes-dev libproj-dev proj-data
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy xarray cfgrib eccodes requests geopandas shapely pyogrio
+
+      - name: Download, decode, and subset MRMS hourly GRIB2
+        run: |
+          python scripts/mrms_3d_precip/download_case.py \
+            --start "${{ inputs.start_utc }}" \
+            --end "${{ inputs.end_utc }}" \
+            --output mrms_3d_case
+
+      - name: Validate 72-hour case
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import numpy as np
+
+          root = Path("mrms_3d_case")
+          meta = json.loads((root / "processed/metadata.json").read_text())
+          data = np.load(root / "processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz")
+          assert meta["hours_requested"] == 72, meta["hours_requested"]
+          assert meta["hours_downloaded"] == 72, meta["hours_downloaded"]
+          assert data["hourly_qpe_mm"].shape[0] == 72
+          assert data["latitude"].size > 0
+          assert data["accumulated_qpe_mm"].size == data["latitude"].size
+          print(f"Validated {meta['hours_downloaded']} hours and {meta['grid_cells_retained']} grid cells.")
+          print(f"UTC window: {meta['start_utc_inclusive']} to {meta['end_utc_exclusive']}")
+          PY
+
+      - name: Upload raw GRIB2 and processed case data
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrms-qpe-pass2-vt-nny-2026-12-28-to-30
+          path: |
+            mrms_3d_case/raw_grib2/
+            mrms_3d_case/processed/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 30
