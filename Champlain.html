@@ -151,7 +151,7 @@ body.archive-mode #archiveModeToggle{border-color:var(--gold);color:var(--gold);
    <div class="pad">
     <div class="kpis">
      <div class="metric risk-green" id="waterCard"><div class="label">Lake water</div><div class="value cyan" id="waterTemp">—</div><div class="detail" id="waterTime">USGS / buoy</div></div>
-     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air · KBTV</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">UVM02 · NWS API</div></div>
+     <div class="metric risk-green" id="airCard"><div class="label">Lake-area air · KBTV</div><div class="value ice" id="airTemp">—</div><div class="detail" id="airTime">KBTV · NWS API</div></div>
      <div class="metric risk-green" id="contrastCard"><div class="label">Water − air</div><div class="value gold" id="contrast">—</div><div class="detail">Surface thermal contrast</div></div>
      <div class="metric risk-green" id="windCard"><div class="label">Observed wind</div><div class="value green" id="wind">—</div><div class="detail" id="windDetail">Speed / direction</div></div>
     </div>
@@ -409,22 +409,39 @@ async function getRap(hour=Number($('windForecastHour')?.value||0),reload=true){
   const ordered=levels.filter(x=>x.height_m!=null&&x.temperature_C!=null).slice().sort((a,b)=>a.height_m-b.height_m);const t850=levels.filter(x=>x.pressure_hPa!=null&&x.temperature_C!=null).sort((a,b)=>Math.abs(a.pressure_hPa-850)-Math.abs(b.pressure_hPa-850))[0];const moist=ordered.filter(x=>x.relative_humidity_pct!=null&&x.relative_humidity_pct>=80);const dgzAll=ordered.filter(x=>x.temperature_C<=-12&&x.temperature_C>=-18&&x.relative_humidity_pct!=null&&Number.isFinite(Number(x.relative_humidity_pct)));const dgz=dgzAll.filter(x=>x.relative_humidity_pct>=80);const dgzMeanRH=dgzAll.length?dgzAll.reduce((s,x)=>s+Number(x.relative_humidity_pct),0)/dgzAll.length:null;const dgzMaxRH=dgzAll.length?Math.max(...dgzAll.map(x=>Number(x.relative_humidity_pct))):null;const dgzDepth=dgzAll.length>1?Math.max(...dgzAll.map(x=>x.height_m))-Math.min(...dgzAll.map(x=>x.height_m)):0;let inv=null;for(let i=1;i<ordered.length;i++){const dz=ordered[i].height_m-ordered[i-1].height_m;if(dz>0){const rate=(ordered[i].temperature_C-ordered[i-1].temperature_C)/(dz/1000);if(rate>0&&(!inv||rate>inv.rate))inv={rate,base:ordered[i-1].height_m,top:ordered[i].height_m};}}const moistDepth=moist.length>1?Math.max(...moist.map(x=>x.height_m))-Math.min(...moist.map(x=>x.height_m)):0;const waterF=parseFloat(($('waterTemp').textContent||'').replace(/[^0-9.+-]/g,''));if(t850&&Number.isFinite(waterF)){const waterC=(waterF-32)*5/9;const delta=waterC-t850.temperature_C;$('envTag').textContent='Lake–850 ΔT '+f(delta)+'°C';$('envBar').style.width=Math.max(0,Math.min(100,delta/18*100))+'%';$('envText').textContent='Lake − RAP 850-hPa ΔT: '+f(delta)+'°C (13°C is a Great Lakes reference, not a calibrated Champlain threshold). RH ≥80%: '+moist.length+' levels'+(moistDepth>0?' across ~'+f(moistDepth,0)+' m':'')+'. DGZ (−12 to −18°C): '+(dgzMeanRH==null?'RH unavailable': 'mean RH '+f(dgzMeanRH,0)+'%, max '+f(dgzMaxRH,0)+'%, saturated '+dgz.length+'/'+dgzAll.length+' levels'+(dgzDepth>0?' across ~'+f(dgzDepth,0)+' m':''))+'. '+(inv?'Strongest sampled inversion: +'+f(inv.rate,1)+'°C/km near '+f(inv.base,0)+'–'+f(inv.top,0)+' m.':'No positive temperature gradient detected between adjacent sampled levels.')+' DGZ saturation is a snow-growth ingredient: deeper, more saturated DGZ air can support more efficient ice growth, but this is not a direct snowfall-rate or accumulation estimate. These coarse profile diagnostics do not replace a full sounding/cap assessment.'}else{$('envTag').textContent='Profile loaded';$('envBar').style.width='20%';$('envText').textContent='RAP profile is available. A lake-to-850-hPa temperature contrast will be calculated once valid lake water temperature and 850-hPa temperature are available.'}
  }catch(e){$('rapMeta').textContent='RAP hourly profile unavailable: '+e.message;markHealth('RAP hourly profile','Unavailable',null,false)}
 }
-async function refresh(){const now=new Date();$('updated').textContent='Updating '+now.toLocaleTimeString('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});$('footerTime').textContent='Page refreshed '+now.toISOString();
- // Fetch sources independently, then calculate surface contrast once from returned values.
- // KBTV supplies air temperature; Colchester Reef supplies observed lake wind.
- const [colchesterWind,valcourWind,waterObs,airObs]=await Promise.all([getColchesterWind(),getValcour(),getWaterUSGS(),getLakeAirObs()]);
- const waterF=waterObs&&Number.isFinite(waterObs.f)?waterObs.f:null,airF=airObs&&Number.isFinite(airObs.tempF)?airObs.tempF:null;
- // Operational refreshes must not overwrite archive-mode historical diagnostics.
- if(!caseReviewActive){
-  updateThermal(waterF,airF);
-  // Colchester Reef is the only displayed observed-wind source; Valcour never substitutes for it.
-  if(waterF!=null&&airF!=null){const d=waterF-airF;$('headline').textContent=d>=10?'KBTV (UVM02) air and USGS lake-water observations show a '+f(d)+'°F surface contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.':'Colchester Reef (UVM02) and USGS show a '+f(d)+'°F surface contrast. Check the vertical profile, moisture and radar before inferring lake-effect snow.'}
-  else{$('headline').textContent='Surface thermal contrast withheld: current USGS lake-water and/or Colchester Reef (UVM02) air temperature is unavailable. No alternate station is silently substituted.'}
- }
- await getRap(Number($('windForecastHour').value)||0,true);
+async function refresh(){
+ const now=new Date();
+ $('updated').textContent='Updating '+now.toLocaleTimeString('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+ $('footerTime').textContent='Page refreshed '+now.toISOString();
+
+ // Temperature retrieval is independent of the wind feeds. Thermal contrast
+ // updates as soon as the two temperature sources return, even if a buoy feed
+ // is slow or unavailable.
+ const temperaturePromise=Promise.all([getWaterUSGS(),getLakeAirObs()]).then(([waterObs,airObs])=>{
+  const waterF=waterObs&&Number.isFinite(waterObs.f)?waterObs.f:null;
+  const airF=airObs&&Number.isFinite(airObs.tempF)?airObs.tempF:null;
+  if(!caseReviewActive){
+   updateThermal(waterF,airF);
+   if(waterF!=null&&airF!=null){
+    const d=waterF-airF;
+    $('headline').textContent='USGS lake-water observations and KBTV air temperature show a '+f(d)+'°F surface thermal contrast. Cloud depth and snow potential still depend on the vertical profile, moisture and radar.';
+   }else{
+    $('headline').textContent='Surface thermal contrast unavailable: current USGS lake-water and/or KBTV air temperature is missing or stale. No alternate station is silently substituted.';
+   }
+  }
+ });
+
+ // Colchester Reef remains the displayed observed-wind source. Valcour is
+ // supplemental only and cannot replace the selected lake-air/water sources.
+ const windPromise=Promise.allSettled([getColchesterWind(),getValcour()]);
+ const rapPromise=getRap(Number($('windForecastHour').value)||0,true);
+
+ await Promise.all([temperaturePromise,windPromise,rapPromise]);
  if(windForecastFrames.length)renderWindForecast($('windForecastHour').value);
  $('updated').textContent='Updated '+new Date().toLocaleTimeString('en-US',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
- $('obsStatus').textContent=Object.values(health).filter(x=>x.ok).length+' feeds responding';$('obsDot').style.background=Object.values(health).every(x=>x.ok)?'var(--green)':'var(--gold)'}
+ $('obsStatus').textContent=Object.values(health).filter(x=>x.ok).length+' feeds responding';
+ $('obsDot').style.background=Object.values(health).every(x=>x.ok)?'var(--green)':'var(--gold)';
+}
 $('refreshRap').addEventListener('click',()=>getRap(Number($('windForecastHour').value)||0,true));
 $('rapRunSelect').addEventListener('change',()=>getRap(Number($('windForecastHour').value)||0,false));
 let map,plumeLayer,snowLayer,corridorLayerGroup=null;
