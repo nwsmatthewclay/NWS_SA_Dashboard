@@ -137,7 +137,7 @@ def load_daily_slr(lat, lon):
  for day in ("day1","day2","day3"):
   arr=np.asarray(grid["days"][day],dtype=np.float32)
   if arr.shape!=(height,width): raise RuntimeError(f"{day} SLR grid shape {arr.shape} != {(height,width)}")
-  fields[day]=np.clip(map_coordinates(arr,coords,order=1,mode="nearest"),0.1,35.0).astype(np.float32)
+  fields[day]=map_coordinates(arr,coords,order=1,mode="nearest").astype(np.float32)
  stations=json.loads(station_path.read_text(encoding="utf-8"))
  points=[]
  for feature in stations.get("features",[]):
@@ -185,11 +185,13 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
   "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
-  "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Three separate daily NWS Burlington observed-SLR image grids, bilinearly sampled to MRMS cells; each grid applied only to its matching 24-hour period.",
+  "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Three separate daily NWS Burlington station-observed SLR grids; linear interpolation between all valid stations with nearest-neighbor fill outside the convex hull; bilinearly sampled to MRMS cells without ratio clipping.",
+  "snow_ratio_station_count_by_day":{day:int(slr_grid_meta["metadata"][day]["station_count"]) for day in ("day1","day2","day3")},
+  "snow_ratio_station_slr_stats_by_day":{day:{k:float(slr_grid_meta["metadata"][day][k]) for k in ("min_slr","max_slr","median_slr")} for day in ("day1","day2","day3")},
   "snow_ratio_station_count":len(slr_stations),"snow_ratio_station_slr_median":None,"snow_ratio_station_slr_mean":None,"snow_ratio_nearest_fallback_cells":0,
   "snow_ratio_daily_periods":{"day1":"2026-12-28 12Z to 2026-12-29 12Z (7 AM–7 AM EST)","day2":"2026-12-29 12Z to 2026-12-30 12Z (7 AM–7 AM EST)","day3":"2026-12-30 12Z to 2026-12-31 12Z (7 AM–7 AM EST)"},
   "snow_ratio_grid_source":slr_grid_meta["method"],"snow_ratio_grid_bounds":slr_grid_meta["bounds"],"snow_ratio_station_locations":slr_stations,
-  "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed-SLR grid; three independent 24-hour ratio fields applied across the 72-hour case.",
+  "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed station-SLR grid; three independent 24-hour ratio fields applied across the 72-hour case.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
