@@ -118,7 +118,7 @@ async function addBaseMap(){
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
    const p=t.xy,vertices=new Float32Array([p[0][0],p[0][1],-.12,p[1][0],p[1][1],-.12,p[2][0],p[2][1],-.12,p[3][0],p[3][1],-.12]);
    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(vertices,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));geo.setIndex([0,1,2,2,1,3]);geo.computeVertexNormals();
-   const mat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});const m=new THREE.Mesh(geo,mat);m.renderOrder=-3;group.add(m);loaded++;resolve(true);
+   const mat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false});const m=new THREE.Mesh(geo,mat);group.add(m);loaded++;resolve(true);
   },undefined,()=>resolve(false));
  });
  const jobs=tiles.map(async t=>{
@@ -166,7 +166,7 @@ function updateCityReadouts(i){
 }
 function renderFrame(i){
  if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
- for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
+ for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(v>0?1:0,v>0?1:0,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  $("validTime").textContent=localTime(payload.times[i]||"—")+" · "+(payload.times[i]||"");$("frameLabel").textContent=displayLabel(i);
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" "+displayUnit();$("frame").value=i;updateCityReadouts(i);
