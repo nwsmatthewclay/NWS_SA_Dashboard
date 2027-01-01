@@ -135,8 +135,10 @@ jobs:
               assert all(abs(float(v)) < 1e-6 for row in payload["snow_frames_in"][:13] for v in row), filename
               snow = np.asarray(payload["snow_frames_in"], dtype=float)
               assert np.all(np.diff(snow, axis=0) >= -0.002), filename
-              assert payload["snowfall_method"].startswith("Experimental image-derived"), filename
-              assert "not GIS georeferenced" in payload["snow_ratio_georeference"], filename
+              assert payload["snowfall_method"].startswith("Quality-controlled event-wide CoCoRaHS SLR grid"), filename
+              assert payload["snow_ratio_station_count"] == 57, filename
+              assert "inverse-distance weighted" in payload["snow_ratio_method"], filename
+              assert payload["snow_ratio_nearest_fallback_cells"] >= 0, filename
               assert all(len(row) == n for row in payload["raw_frames_in"]), filename
               for raw_row, corrected_row in zip(payload["raw_frames_in"], payload["frames_in"]):
                   for raw, corrected in zip(raw_row, corrected_row):
