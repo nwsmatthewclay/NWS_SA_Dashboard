@@ -43,7 +43,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy xarray cfgrib eccodes requests geopandas shapely pyogrio
+          pip install numpy xarray cfgrib eccodes requests geopandas shapely pyogrio pyproj scipy
 
       - name: Download, decode, and subset MRMS hourly GRIB2
         run: |
@@ -79,6 +79,26 @@ jobs:
           print(f"Validated {meta['hours_downloaded']} hours and {meta['grid_cells_retained']} grid cells.")
           print(f"UTC window: {meta['start_utc_inclusive']} to {meta['end_utc_exclusive']}")
           PY
+
+
+      - name: Prepare browser visualization payload
+        run: |
+          python scripts/mrms_3d_precip/prepare_visualization.py \
+            --input mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz \
+            --output mrms-3d/data/qpe_visualization.json.gz \
+            --max-cells 18000
+
+      - name: Publish browser payload to GitHub Pages source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mrms-3d/data/qpe_visualization.json.gz
+          if git diff --cached --quiet; then
+            echo "Browser payload unchanged."
+          else
+            git commit -m "Publish MRMS 3D case visualization data"
+            git push
+          fi
 
       - name: Upload raw GRIB2 and processed case data
         uses: actions/upload-artifact@v4
