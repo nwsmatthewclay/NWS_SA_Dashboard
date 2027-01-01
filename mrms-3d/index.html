@@ -73,6 +73,36 @@ const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
 function selectedMax(){return $("qpeMode").value==="raw"?(payload.raw_max_in||payload.max_in):payload.max_in}
+function lonToTileX(lon,z){return (lon+180)/360*Math.pow(2,z)}
+function latToTileY(lat,z){const r=lat*Math.PI/180;return (1-Math.asinh(Math.tan(r))/Math.PI)/2*Math.pow(2,z)}
+async function addBaseMap(){
+ if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.material.map?.dispose();baseMapMesh.material.dispose();baseMapMesh.geometry.dispose();baseMapMesh=null;}
+ if(!$("basemapToggle").checked||!payload.map_bounds)return;
+ const b=payload.map_bounds,z=currentPerspective==="vt"?7:8;
+ const x0=Math.floor(lonToTileX(b.west,z)),x1=Math.floor(lonToTileX(b.east,z));
+ const y0=Math.floor(latToTileY(b.north,z)),y1=Math.floor(latToTileY(b.south,z));
+ const canvas=document.createElement("canvas"),tileSize=256;
+ canvas.width=(x1-x0+1)*tileSize;canvas.height=(y1-y0+1)*tileSize;
+ const ctx=canvas.getContext("2d");ctx.fillStyle="#dbe5e8";ctx.fillRect(0,0,canvas.width,canvas.height);
+ const jobs=[];
+ for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+  jobs.push(new Promise(resolve=>{
+   const img=new Image();img.crossOrigin="anonymous";
+   img.onload=()=>{ctx.drawImage(img,(x-x0)*tileSize,(y-y0)*tileSize,tileSize,tileSize);resolve()};
+   img.onerror=()=>resolve();
+   img.src="https://basemaps.cartocdn.com/rastertiles/voyager/"+z+"/"+x+"/"+y+".png";
+  }));
+ }
+ await Promise.all(jobs);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ const minX=Math.min(...payload.x_km),maxX=Math.max(...payload.x_km),minY=Math.min(...payload.y_km),maxY=Math.max(...payload.y_km);
+ const padX=(maxX-minX)*.025,padY=(maxY-minY)*.025;
+ const width=maxX-minX+2*padX,height=maxY-minY+2*padY;
+ const mat=new THREE.MeshBasicMaterial({map:texture,transparent:true,opacity:.98,side:THREE.DoubleSide});
+ baseMapMesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),mat);
+ baseMapMesh.position.set((minX+maxX)/2,(minY+maxY)/2,-.38);scene.add(baseMapMesh);
+}
 function initCityLabels(){
  cityLabels=[];
  payload.cities.forEach(city=>{
