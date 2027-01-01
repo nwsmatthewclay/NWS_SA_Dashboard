@@ -11,6 +11,7 @@ from pyproj import Transformer
 from scipy.spatial import cKDTree
 
 MM_TO_IN=1/25.4
+BIAS_FACTOR=0.80
 VT_COUNTIES={"Addison","Bennington","Caledonia","Chittenden","Essex","Franklin","Grand Isle","Lamoille","Orange","Orleans","Rutland","Washington","Windham","Windsor"}
 NY_COUNTIES={"Clinton","Essex","Franklin","St. Lawrence"}
 CITIES={
@@ -56,8 +57,10 @@ def build(d,mask,key,outdir,max_cells):
  xx=np.asarray(x-cx,dtype=np.float32)/1000; yy=np.asarray(y-cy,dtype=np.float32)/1000
  probe=np.column_stack([xx,yy]); probe=probe[np.linspace(0,len(probe)-1,min(5000,len(probe)),dtype=int)]
  dist,_=cKDTree(probe).query(probe,k=2); spacing=float(np.median(dist[:,1]))
- frames=d["cumulative_qpe_mm_by_hour"][:,idx].astype(np.float32)*MM_TO_IN
- peak=float(np.nanmax(frames))
+ raw_frames=d["cumulative_qpe_mm_by_hour"][:,idx].astype(np.float32)*MM_TO_IN
+ corrected_frames=raw_frames*BIAS_FACTOR
+ peak=float(np.nanmax(corrected_frames))
+ raw_peak=float(np.nanmax(raw_frames))
  tree=cKDTree(np.column_stack([x,y])); cityrows=[]
  for name,clat,clon in CITIES[key]:
   ux,uy=tr.transform(clon,clat); _,nearest=tree.query([ux,uy])
@@ -65,14 +68,16 @@ def build(d,mask,key,outdir,max_cells):
  out={"perspective":key,"perspective_title":"Vermont" if key=="vt" else "Northern New York",
   "counties":14 if key=="vt" else 4,"product":"MRMS MultiSensor QPE 01H Pass2","projection":"EPSG:26918",
   "times":d["valid_times"].astype(str).tolist(),"x_km":np.round(xx,3).tolist(),"y_km":np.round(yy,3).tolist(),
-  "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in frames],
-  "max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
+  "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in corrected_frames],
+  "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
+  "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
+  "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
   with gzip.GzipFile(fileobj=f,mode="wb",compresslevel=6,mtime=0) as gz:gz.write(json.dumps(out,separators=(",",":"),allow_nan=False).encode())
- print(f"{key}: {len(sel)} source cells, {len(idx)} display cells, {len(cityrows)} cities, peak {peak:.3f} in")
+ print(f"{key}: {len(sel)} source cells, {len(idx)} display cells, {len(cityrows)} cities, corrected peak {peak:.3f} in (raw {raw_peak:.3f} in)")
 def main():
  p=argparse.ArgumentParser();p.add_argument("--input",default="mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz");p.add_argument("--output-dir",default="mrms-3d/data");p.add_argument("--boundary-cache",default="mrms_3d_case/boundary_cache");p.add_argument("--max-cells",type=int,default=18000);a=p.parse_args()
  d=np.load(a.input);masks=county_masks(d["latitude"],d["longitude"],Path(a.boundary_cache));out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
