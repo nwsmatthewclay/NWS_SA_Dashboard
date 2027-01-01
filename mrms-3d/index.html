@@ -21,6 +21,7 @@ main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-column
 label{font-size:12px;color:#a9bfd1;display:flex;justify-content:space-between;gap:10px;margin-bottom:7px}
 input[type=range]{width:100%;accent-color:#55b5f3}button{background:#18344a;border:1px solid #31536d;color:#e8f4fc;border-radius:8px;padding:9px 12px;cursor:pointer;font-weight:600}
 button:hover{background:#214761}.controls{display:flex;gap:8px}.controls button{flex:1}
+.export-panel{grid-column:1/-1;border:1px solid #31536d;border-radius:14px;background:linear-gradient(135deg,#102334,#0b1925);padding:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;align-items:end}.export-panel h2{grid-column:1/-1;margin:0;font-size:14px;color:#e8f4fc}.export-field label{display:block;margin:0 0 7px;color:#a9bfd1}.export-field select,.export-field input{width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:9px}.export-actions{grid-column:1/-1;display:flex;gap:9px;align-items:center;flex-wrap:wrap}.export-actions button{min-width:130px}.export-progress{font-size:11px;color:#9fc7e2;min-width:160px}.export-note{grid-column:1/-1;font-size:11px;color:#829bad;line-height:1.5}@media(max-width:760px){.export-panel{grid-template-columns:repeat(2,minmax(0,1fr))}.export-panel h2,.export-actions,.export-note{grid-column:1/-1}}
 .note{font-size:11px;color:#829bad;line-height:1.5}.legend{height:9px;border-radius:10px;background:linear-gradient(90deg,#273cba,#19a9d1,#42d16d,#f3d43b,#f08a24,#db3030)}
 footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 #error{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:30px;color:#c3d3df;line-height:1.6}
@@ -31,6 +32,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -52,6 +54,15 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show the selected liquid, snowfall, or ratio field. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
 <div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2. Snow ratios digitized from NWS Burlington 24-hour observed-ratio map images; approximate, not GIS-georeferenced.</div>
 </aside>
+<section class="export-panel" aria-label="Export analysis product">
+<h2>EXPORT NWS-STYLE PRODUCT</h2>
+<div class="export-field"><label for="exportStart">First hour</label><input id="exportStart" type="number" min="1" max="72" value="1"></div>
+<div class="export-field"><label for="exportEnd">Last hour</label><input id="exportEnd" type="number" min="1" max="72" value="72"></div>
+<div class="export-field"><label for="exportSpeed">Animation speed</label><select id="exportSpeed"><option value="1000">Slow · 1 frame/sec</option><option value="650" selected>Standard · 1.5 frames/sec</option><option value="400">Fast · 2.5 frames/sec</option></select></div>
+<div class="export-field"><label for="exportTitle">Product title</label><input id="exportTitle" type="text" maxlength="90" value="North Country & Vermont Storm Total Snowfall"></div>
+<div class="export-actions"><button id="exportGif">Export animated GIF</button><button id="exportPng">Export current frame PNG</button><span class="export-progress" id="exportStatus" aria-live="polite">Ready to export · use the perspective and variable selectors above.</span></div>
+<div class="export-note">Exports use the selected perspective and variable, the requested inclusive hour range, and the current camera angle/zoom. GIFs include a title bar, valid time, legend, units, data attribution, and NWS Burlington identification. Basemap tiles are sourced from CARTO / OpenStreetMap and attributed in the export.</div>
+</section>
 <footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values. Snowfall and ratio layers are image-derived estimates with approximate geographic alignment; do not use as operational observations.</footer>
 </main>
 <script type="module">
@@ -92,7 +103,24 @@ function displayLabel(i){
  if(mode==="ratio")return "Observed snow-to-liquid ratio · Hour "+(i+1);
  return "Cumulative liquid QPE · Hour "+(i+1)+" (hours 1–"+(i+1)+")";
 }
-async function addBaseMap(){ /* County boundaries intentionally omitted. */ }
+async function addBaseMap(){
+ if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.forEach?.(m=>{m.geometry?.dispose();m.material?.dispose()});baseMapMesh=null;}
+ const loader=new THREE.TextureLoader();loader.setCrossOrigin("anonymous");
+ const group=new THREE.Group();group.renderOrder=-5;
+ const tiles=payload.basemap_tiles||[];
+ const jobs=tiles.map(t=>new Promise(resolve=>{
+  loader.load(t.url,texture=>{
+   texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+   const p=t.xy;const vertices=new Float32Array([p[0][0],p[0][1],-.18,p[1][0],p[1][1],-.18,p[2][0],p[2][1],-.18,p[3][0],p[3][1],-.18]);
+   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(vertices,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));geo.setIndex([0,1,2,2,1,3]);geo.computeVertexNormals();
+   const mat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,transparent:false,depthWrite:false});const m=new THREE.Mesh(geo,mat);m.renderOrder=-4;group.add(m);resolve(true);
+  },undefined,()=>resolve(false));
+ }));
+ await Promise.all(jobs);baseMapMesh=group;scene.add(group);
+ const lineMaterial=new THREE.LineBasicMaterial({color:0x9bb8ca,transparent:true,opacity:.52,depthTest:false});
+ (payload.basemap_lines||[]).forEach(coords=>{if(!coords||coords.length<2)return;const pts=coords.map(p=>new THREE.Vector3(p[0],p[1],-.08));const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lineMaterial);line.renderOrder=-2;group.add(line)});
+ if(tiles.length===0){console.warn("No basemap tiles in visualization payload.");}
+}
 function initCityLabels(){
  cityLabels=[];
  payload.cities.forEach(city=>{
@@ -148,6 +176,42 @@ $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("p
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
 
 $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.round(Number(e.target.value)*100)+"%";if(material)material.opacity=Number(e.target.value)});
+
+function exportCanvas(i){
+ renderFrame(i);controls.update();renderer.render(scene,camera);labelRenderer.render(scene,camera);
+ const src=renderer.domElement,w=src.width,h=src.height,scale=1;
+ const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");
+ ctx.drawImage(src,0,0);
+ const bar=Math.round(h*.095),foot=Math.round(h*.105);
+ ctx.fillStyle="#09213d";ctx.fillRect(0,0,w,bar);ctx.fillStyle="#ffffff";ctx.font="700 "+Math.round(bar*.48)+"px Arial";ctx.textAlign="center";
+ const title=$("exportTitle").value.trim()||"MRMS 3-D Precipitation Analysis";ctx.fillText(title,w/2,bar*.66);
+ ctx.fillStyle="rgba(4,15,25,.88)";ctx.fillRect(0,h-foot,w,foot);
+ ctx.fillStyle="#ffffff";ctx.textAlign="left";ctx.font="600 "+Math.round(foot*.24)+"px Arial";ctx.fillText((payload.perspective_title||"") + "  |  "+displayLabel(i),Math.round(w*.025),h-foot*.58);
+ ctx.font=Math.round(foot*.17)+"px Arial";ctx.fillStyle="#c5d6e3";ctx.fillText("NOAA / NWS MRMS MultiSensor QPE 01H Pass 2  ·  CARTO / OpenStreetMap basemap",Math.round(w*.025),h-foot*.25);
+ ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font="600 "+Math.round(foot*.22)+"px Arial";ctx.fillText("NWS Burlington, VT  |  "+(payload.times[i]||""),w-Math.round(w*.025),h-foot*.58);
+ const unit=displayUnit(),max=selectedMax();const lx=Math.round(w*.03),ly=Math.round(h*.12),lw=Math.round(w*.19),lh=Math.max(12,Math.round(h*.018));
+ const grad=ctx.createLinearGradient(lx,ly,lx+lw,ly);["#273cba","#19a9d1","#42d16d","#f3d43b","#f08a24","#db3030"].forEach((col,k)=>grad.addColorStop(k/5,col));
+ ctx.fillStyle="rgba(4,15,25,.78)";ctx.fillRect(lx-10,ly-22,lw+20,lh+48);ctx.fillStyle="#fff";ctx.textAlign="left";ctx.font="bold "+Math.round(h*.018)+"px Arial";ctx.fillText($( "qpeMode").selectedOptions[0].text,lx,ly-7);
+ ctx.fillStyle=grad;ctx.fillRect(lx,ly,lw,lh);ctx.font=Math.round(h*.015)+"px Arial";ctx.fillStyle="#fff";ctx.fillText("0 "+unit,lx,ly+lh+18);ctx.textAlign="right";ctx.fillText(Number(max).toFixed(1)+" "+unit,lx+lw,ly+lh+18);
+ return c;
+}
+function exportRange(){const start=Math.max(1,Math.min(72,Number($("exportStart").value)||1))-1;const end=Math.max(1,Math.min(72,Number($("exportEnd").value)||72))-1;if(end<start)throw new Error("Last hour must be at or after first hour.");return {start,end};}
+$("exportPng").addEventListener("click",()=>{try{const c=exportCanvas(frame);const a=document.createElement("a");a.href=c.toDataURL("image/png");a.download="NWS-Burlington-MRMS-"+currentPerspective+"-hour-"+(frame+1)+".png";a.click();$("exportStatus").textContent="PNG exported.";}catch(e){$("exportStatus").textContent=e.message;}});
+$("exportGif").addEventListener("click",async()=>{
+ if(!payload||typeof GIF==="undefined"){$("exportStatus").textContent="GIF encoder unavailable; reload the page and try again.";return;}
+ let range;try{range=exportRange();}catch(e){$("exportStatus").textContent=e.message;return;}
+ const btn=$("exportGif");btn.disabled=true;$("exportPng").disabled=true;
+ const gif=new GIF({workers:2,quality:10,workerScript:"https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.worker.js",width:renderer.domElement.width,height:renderer.domElement.height});
+ const delay=Number($("exportSpeed").value)||650;const oldFrame=frame;const wasPlaying=playing;if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}
+ try{
+  for(let i=range.start;i<=range.end;i++){const c=exportCanvas(i);gif.addFrame(c,{copy:true,delay});$("exportStatus").textContent="Rendering frame "+(i-range.start+1)+" of "+(range.end-range.start+1)+"…";await new Promise(r=>setTimeout(r,0));}
+  $("exportStatus").textContent="Encoding GIF…";
+  gif.on("progress",p=>{$("exportStatus").textContent="Encoding GIF · "+Math.round(p*100)+"%";});
+  gif.on("finished",blob=>{const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="NWS-Burlington-MRMS-"+currentPerspective+"-"+(range.start+1)+"-"+(range.end+1)+".gif";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$("exportStatus").textContent="GIF exported · "+(range.end-range.start+1)+" frames.";btn.disabled=false;$("exportPng").disabled=false;renderFrame(oldFrame);});
+  gif.render();
+ }catch(e){$("exportStatus").textContent="Export failed: "+e.message;btn.disabled=false;$("exportPng").disabled=false;renderFrame(oldFrame);}
+});
+
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);labelRenderer.setSize(w,h)}
 new ResizeObserver(resize).observe(root);resize();
 renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);labelRenderer.render(scene,camera)});
