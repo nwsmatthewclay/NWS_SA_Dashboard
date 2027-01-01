@@ -6,12 +6,12 @@ on:
       start_utc:
         description: "Inclusive UTC start (YYYY-MM-DDTHH:00:00Z)"
         required: true
-        default: "2026-12-28T00:00:00Z"
+        default: "2026-12-28T12:00:00Z"
         type: string
       end_utc:
         description: "Exclusive UTC end (YYYY-MM-DDTHH:00:00Z)"
         required: true
-        default: "2026-12-31T00:00:00Z"
+        default: "2026-12-31T12:00:00Z"
         type: string
 
 permissions:
@@ -110,6 +110,16 @@ jobs:
               "ny_qpe_visualization.json.gz": ("Northern New York", 4),
               "combined_qpe_visualization.json.gz": ("Vermont + Northern New York", 18),
           }
+          slr = json.loads(Path("scripts/mrms_3d_precip/daily_slr_grids.json").read_text())
+          assert (slr["height"], slr["width"]) == (96, 187), (slr["height"], slr["width"])
+          assert {day: slr["metadata"][day]["station_count"] for day in ("day1", "day2", "day3")} == {"day1": 46, "day2": 42, "day3": 38}
+          for day in ("day1", "day2", "day3"):
+              grid = np.asarray(slr["days"][day], dtype=float)
+              assert grid.shape == (96, 187), (day, grid.shape)
+              assert np.isfinite(grid).all(), day
+          assert abs(float(np.min(slr["days"]["day1"])) - 0.08) < 1e-6
+          assert abs(float(np.max(slr["days"]["day2"])) - 60.0) < 1e-6
+
           for filename, (title, counties) in expected.items():
               path = root / filename
               assert path.is_file() and path.stat().st_size > 1000, f"Missing or empty payload: {path}"
@@ -132,12 +142,11 @@ jobs:
               assert len(payload["ratio_frames"]) == 72, filename
               assert all(len(row) == n for row in payload["snow_frames_in"]), filename
               assert all(len(row) == n for row in payload["ratio_frames"]), filename
-              assert all(abs(float(v)) < 1e-6 for row in payload["snow_frames_in"][:13] for v in row), filename
               snow = np.asarray(payload["snow_frames_in"], dtype=float)
               assert np.all(np.diff(snow, axis=0) >= -0.002), filename
-              assert payload["snowfall_method"].startswith("Quality-controlled event-wide CoCoRaHS SLR grid"), filename
-              assert payload["snow_ratio_station_count"] == 57, filename
-              assert "inverse-distance weighted" in payload["snow_ratio_method"], filename
+              assert "daily NWS observed station-SLR grid" in payload["snowfall_method"], filename
+              assert "linear interpolation" in payload["snow_ratio_method"], filename
+              assert payload["snow_ratio_station_count_by_day"] == {"day1": 46, "day2": 42, "day3": 38}, filename
               assert payload["snow_ratio_nearest_fallback_cells"] >= 0, filename
               assert all(len(row) == n for row in payload["raw_frames_in"]), filename
               for raw_row, corrected_row in zip(payload["raw_frames_in"], payload["frames_in"]):
