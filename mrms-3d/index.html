@@ -204,7 +204,7 @@ $("exportGif").addEventListener("click",async()=>{
  let range;try{range=exportRange();}catch(e){$("exportStatus").textContent=e.message;return;}
  const btn=$("exportGif");btn.disabled=true;$("exportPng").disabled=true;
  const exportScale=Math.min(1,1280/renderer.domElement.width);const gifWidth=Math.round(renderer.domElement.width*exportScale),gifHeight=Math.round(renderer.domElement.height*exportScale);
- const gif=new GIF({workers:2,quality:10,workerScript:"https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.worker.js",width:gifWidth,height:gifHeight});
+ const gif=new GIF({workers:2,quality:10,workerScript:new URL("./assets/gif.worker.js",document.baseURI).href,width:gifWidth,height:gifHeight});
  const delay=Number($("exportSpeed").value)||650;const oldFrame=frame;const wasPlaying=playing;if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}
  try{
   for(let i=range.start;i<=range.end;i++){const c=exportCanvas(i);gif.addFrame(c,{copy:true,delay});$("exportStatus").textContent="Rendering frame "+(i-range.start+1)+" of "+(range.end-range.start+1)+"…";await new Promise(r=>setTimeout(r,0));}
