@@ -132,7 +132,7 @@ jobs:
               assert len(payload["ratio_frames"]) == 72, filename
               assert all(len(row) == n for row in payload["snow_frames_in"]), filename
               assert all(len(row) == n for row in payload["ratio_frames"]), filename
-              assert all(abs(float(v)) < 1e-6 for row in payload["snow_frames_in"][:12] for v in row), filename
+              assert all(abs(float(v)) < 1e-6 for row in payload["snow_frames_in"][:13] for v in row), filename
               snow = np.asarray(payload["snow_frames_in"], dtype=float)
               assert np.all(np.diff(snow, axis=0) >= -0.002), filename
               assert payload["snowfall_method"].startswith("Experimental image-derived"), filename
