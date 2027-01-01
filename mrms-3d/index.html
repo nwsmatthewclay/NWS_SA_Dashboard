@@ -51,7 +51,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
 <div class="full"><label for="qpeMode">Variable</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option><option value="snow">Experimental cumulative snowfall</option></select></div>
 
-<div class="full city-picker"><div class="city-picker-head"><strong>MAP CITY LABELS</strong><div class="city-picker-actions"><button type="button" id="citiesAll">All</button><button type="button" id="citiesNone">None</button></div></div><div class="city-picker-list" id="cityPickerList"><span class="note">Load case data to choose cities.</span></div><div class="note" style="margin-top:7px">Choose which city snowfall values appear on the map. Export displays at most six selected labels to keep the regional view readable.</div></div>
+<div class="full city-picker"><div class="city-picker-head"><strong>MAP CITY LABELS</strong><div class="city-picker-actions"><button type="button" id="citiesAll">All</button><button type="button" id="citiesNone">None</button></div></div><div class="city-picker-list" id="cityPickerList"><span class="note">Load case data to choose cities.</span></div><div class="note" style="margin-top:7px">Choose which city snowfall values appear on the map. Exports use the same city selections.</div></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show the selected liquid, snowfall, or ratio field. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
@@ -200,7 +200,14 @@ $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number
 $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.round(Number(e.target.value)*100)+"%";if(material)material.opacity=Number(e.target.value)});
 
 function exportCanvas(i){
- renderFrame(i);controls.update();renderer.render(scene,camera);labelRenderer.render(scene,camera);
+ renderFrame(i);
+ const saved={position:camera.position.clone(),quaternion:camera.quaternion.clone(),target:controls.target.clone(),aspect:camera.aspect,near:camera.near,far:camera.far};
+ const minX=Math.min(...payload.x_km),maxX=Math.max(...payload.x_km),minY=Math.min(...payload.y_km),maxY=Math.max(...payload.y_km);
+ const cx=(minX+maxX)/2,cy=(minY+maxY)/2,radius=Math.max(Math.hypot((maxX-minX)/2,(maxY-minY)/2),1)*1.18+40;
+ const direction=camera.position.clone().sub(controls.target).normalize(),exportAspect=renderer.domElement.width/renderer.domElement.height;
+ const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*exportAspect),distance=Math.max(radius/Math.sin(Math.min(vf,hf)/2),radius*2);
+ controls.target.set(cx,cy,0);camera.position.copy(controls.target).add(direction.multiplyScalar(distance));camera.aspect=exportAspect;camera.near=.1;camera.far=distance*20;camera.updateProjectionMatrix();controls.update();
+ renderer.render(scene,camera);labelRenderer.render(scene,camera);
  const src=renderer.domElement,W=1280,H=720,c=document.createElement("canvas");c.width=W;c.height=H;
  const ctx=c.getContext("2d");ctx.fillStyle="#eaf0f5";ctx.fillRect(0,0,W,H);
  const headerH=104,footerH=78,sceneTop=headerH,sceneH=H-headerH-footerH;
@@ -237,6 +244,7 @@ function exportCanvas(i){
  ctx.fillStyle="#c9d9e5";ctx.font="11px Arial";ctx.fillText("NOAA/NWS MRMS MultiSensor QPE 01H Pass 2  ·  CARTO / OpenStreetMap basemap",26,H-22);
  ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font="700 15px Arial";ctx.fillText("NWS BURLINGTON, VT",W-26,H-43);
  ctx.fillStyle="#c9d9e5";ctx.font="11px Arial";ctx.fillText("Experimental snowfall estimate · Not an official observation",W-26,H-22);
+ camera.position.copy(saved.position);camera.quaternion.copy(saved.quaternion);camera.aspect=saved.aspect;camera.near=saved.near;camera.far=saved.far;camera.updateProjectionMatrix();controls.target.copy(saved.target);controls.update();
  return c;
 }
 function exportRange(){const start=Math.max(1,Math.min(72,Number($("exportStart").value)||1))-1;const end=Math.max(1,Math.min(72,Number($("exportEnd").value)||72))-1;if(end<start)throw new Error("Last hour must be at or after first hour.");return {start,end};}
