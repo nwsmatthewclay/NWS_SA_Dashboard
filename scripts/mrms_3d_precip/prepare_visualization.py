@@ -72,7 +72,7 @@ def build(d,mask,key,outdir,max_cells):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
-  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"cities":cityrows,
+  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
