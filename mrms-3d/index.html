@@ -233,9 +233,9 @@ function exportCanvas(i){
  });
  // Fixed scale for the entire selected variable and all animation frames.
  const vals=selectedFrames(),allMax=Math.max(0,...vals.map(row=>Math.max(0,...row.map(v=>Number(v)||0))));
- const fixedMax=Math.max(1,Math.ceil(allMax*2)/2),lx=26,ly=sceneTop+20,lw=260,lh=13;
+ const fixedMax=Math.max(1,Number(selectedMax())||allMax),lx=26,ly=sceneTop+20,lw=260,lh=13;
  ctx.fillStyle="rgba(5,20,34,.92)";ctx.fillRect(lx-12,ly-12,lw+24,63);
- ctx.textAlign="left";ctx.fillStyle="#fff";ctx.font="700 12px Arial";ctx.fillText("CUMULATIVE SNOWFALL",lx,ly+1);
+ ctx.textAlign="left";ctx.fillStyle="#fff";ctx.font="700 12px Arial";ctx.fillText($("qpeMode").value==="snow"?"CUMULATIVE SNOWFALL":"CUMULATIVE LIQUID QPE",lx,ly+1);
  const grad=ctx.createLinearGradient(lx,ly+11,lx+lw,ly+11);["#273cba","#287fc3","#19a9d1","#42d16d","#f3d43b","#f08a24","#db3030"].forEach((col,k)=>grad.addColorStop(k/6,col));
  ctx.fillStyle=grad;ctx.fillRect(lx,ly+10,lw,lh);ctx.fillStyle="#fff";ctx.font="11px Arial";ctx.fillText("0 in",lx,ly+39);ctx.textAlign="right";ctx.fillText(fixedMax.toFixed(1)+" in",lx+lw,ly+39);
  // Clean attribution footer with data limitations kept readable.
@@ -254,7 +254,7 @@ $("exportGif").addEventListener("click",async()=>{
  let range;try{range=exportRange();}catch(e){$("exportStatus").textContent=e.message;return;}
  const btn=$("exportGif");btn.disabled=true;$("exportPng").disabled=true;
  const gifWidth=1280,gifHeight=720;
- const gif=new GIF({workers:2,quality:10,workerScript:new URL("./assets/gif.worker.js",document.baseURI).href,width:gifWidth,height:gifHeight});
+ const gif=new GIF({workers:2,quality:10,globalPalette:true,workerScript:new URL("./assets/gif.worker.js",document.baseURI).href,width:gifWidth,height:gifHeight});
  const delay=Number($("exportSpeed").value)||650;const oldFrame=frame;const wasPlaying=playing;if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}
  try{
   for(let i=range.start;i<=range.end;i++){const c=exportCanvas(i);gif.addFrame(c,{copy:true,delay});$("exportStatus").textContent="Rendering frame "+(i-range.start+1)+" of "+(range.end-range.start+1)+"…";await new Promise(r=>setTimeout(r,0));}
