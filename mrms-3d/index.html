@@ -9,7 +9,7 @@
 header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 22px;border-bottom:1px solid #24394c;background:#091521}
 h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}.sub{font-size:12px;color:#91a9bd;margin-top:4px}
 .pill{font-size:11px;color:#9fd4ff;border:1px solid #31526c;border-radius:20px;padding:6px 10px}
-main{max-width:1500px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
+main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,.9fr) 270px;gap:14px}
 .viewer{min-height:650px;position:relative;border:1px solid #263d51;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#101f2c,#07111b)}
 #scene{position:absolute;inset:0}#scene canvas{display:block;width:100%;height:100%}
 .overlay{position:absolute;left:16px;top:14px;pointer-events:none;text-shadow:0 1px 5px #000}
@@ -25,27 +25,31 @@ button:hover{background:#214761}.controls{display:flex;gap:8px}.controls button{
 footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 #error{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:30px;color:#c3d3df;line-height:1.6}
 #error b{color:#fff;font-size:17px;margin-bottom:8px}
-@media(max-width:900px){main{grid-template-columns:1fr}.viewer{min-height:58vh}.panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel h2,.panel .full{grid-column:1/-1}footer{grid-column:1}}
+@media(max-width:1250px){main{grid-template-columns:1fr 1fr}.panel{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.panel h2,.panel .full{grid-column:1/-1}footer{grid-column:1/-1}}@media(max-width:760px){main{grid-template-columns:1fr}.viewer{min-height:58vh}.map-wrap{min-height:480px}.panel{grid-template-columns:1fr}}
+ .map-wrap{min-height:650px;border:1px solid #263d51;border-radius:14px;overflow:hidden;background:#0c1a27;display:flex;flex-direction:column}.map-head{padding:12px 14px;font-size:13px;color:#c8d9e7;border-bottom:1px solid #263d51}#map{flex:1;min-height:500px;background:#172b3b}.city-readouts{max-height:145px;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.city-readout{font-size:11px;color:#a9bfd1;display:flex;justify-content:space-between;gap:8px}.city-readout b{color:#fff;font-variant-numeric:tabular-nums}.city-tag{background:#07111beF;color:#fff;border:1px solid #75b9e8;border-radius:5px;padding:2px 5px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #000}.leaflet-container{font:12px Inter,system-ui,sans-serif}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#102334;color:#e7f0f8}.leaflet-control-attribution{font-size:9px!important}@media(max-width:1100px){.map-wrap{min-height:480px}#map{min-height:340px}}
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header><div><h1>MRMS 3D QPE Explorer</h1><div class="sub">MultiSensor QPE Pass 2 · 1-hour precipitation · Vermont & northern New York</div></div><div class="pill">72-HOUR CASE STUDY</div></header>
 <main>
 <section class="viewer"><div id="scene"></div><div class="overlay"><strong id="validTime">Waiting for case data…</strong><div id="frameLabel">Cumulative precipitation</div></div><div class="hint">Drag to rotate · Scroll to zoom · Right-drag to pan</div><div id="error"><b>Waiting for processed MRMS data</b>Place <code>qpe_visualization.json.gz</code> in this page's <code>data/</code> folder after the processing workflow completes.</div></section>
+<section class="map-wrap"><div class="map-head">GEOGRAPHIC REFERENCE · CITY QPE NEAREST GRID CELL</div><div id="map"></div><div id="cityReadouts" class="city-readouts"></div></section>
 <aside class="panel">
 <h2 class="full">CASE DISPLAY</h2>
-<div class="metric"><span>Storm-total QPE</span><b id="maxValue">— mm</b></div>
+<div class="metric"><span>Peak cumulative QPE in current frame</span><b id="maxValue">— in</b></div>
 <div class="metric"><span>Valid time frame</span><b id="frameValue">— / 72</b></div>
 <div class="full"><label for="frame"><span>Time step</span><span id="timeStep">—</span></label><input id="frame" type="range" min="0" max="71" value="0" disabled></div>
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
-<div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">1.0×</span></label><input id="heightScale" type="range" min=".25" max="3" step=".05" value="1"></div>
+<div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
-<div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 mm</span><span id="legendMax">— mm</span></div></div>
+<div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show cumulative QPE. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
 <div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2.</div>
 </aside>
-<footer>Prototype viewer · Values are displayed in millimeters. Confirm GRIB units and valid-time conventions against decoded metadata before operational interpretation.</footer>
+<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City values use the nearest retained MRMS grid cell. Base map © OpenStreetMap contributors.</footer>
 </main>
 <script type="module">
 import * as THREE from "three";
@@ -59,23 +63,46 @@ scene.add(new THREE.HemisphereLight(0xb9dcf5,0x182535,2));
 const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180);scene.add(key);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
-let payload=null,mesh=null,playing=false,timer=null,frame=0,baseHeights=null,material=null;
+let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,leafletMap=null,cityMarkers=[];
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
+function initMap(){
+ if(typeof L==="undefined")throw new Error("Leaflet map library did not load.");
+ leafletMap=L.map("map",{preferCanvas:true}).setView([44.2,-73.6],7);
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(leafletMap);
+ payload.cities.forEach((city)=>{
+   const marker=L.marker([city.lat,city.lon],{icon:L.divIcon({className:"",html:'<span class="city-tag">'+city.name+'</span>',iconSize:null,iconAnchor:[0,8]})}).addTo(leafletMap);
+   marker.bindPopup("");
+   cityMarkers.push({marker,city});
+ });
+ setTimeout(()=>leafletMap.invalidateSize(),250);
+}
+function updateCityReadouts(i){
+ const vals=payload.frames_in[i]||[];
+ const html=payload.cities.map(c=>{
+   const v=vals[c.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
+   return '<div class="city-readout"><span>'+c.name+'</span><b>'+value+'</b></div>';
+ }).join("");
+ $("cityReadouts").innerHTML=html;
+ cityMarkers.forEach(({marker,city})=>{
+   const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
+   marker.setPopupContent("<b>"+city.name+"</b><br>Cumulative QPE: "+value+"<br>"+payload.times[i]);
+ });
+}
 function renderFrame(i){
- if(!payload||!mesh)return;frame=i;const vals=payload.frames_mm[i];let peak=0;
- for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(payload.max_mm,1))*18*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,payload.max_mm))}
+ if(!payload||!mesh)return;frame=i;const vals=payload.frames_in[i];let peak=0;
+ for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(payload.max_in,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,payload.max_in))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative precipitation · "+(i+1)+" of "+payload.times.length;
- $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(1)+" mm";$("frame").value=i;
+ $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
  try{const response=await fetch("data/qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
- payload=JSON.parse(textData);if(!payload.frames_mm?.length||!payload.x_km?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
- const n=payload.x_km.length;if(payload.frames_mm.some(row=>row.length!==n))throw new Error("QPE frame length does not match coordinate arrays.");
+ payload=JSON.parse(textData);if(!payload.frames_in?.length||!payload.x_km?.length||!payload.cities?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
+ const n=payload.x_km.length;if(payload.frames_in.some(row=>row.length!==n))throw new Error("QPE frame length does not match coordinate arrays.");
  const spacing=Number(payload.hex_radius_km)||0.58;
  const geometry=new THREE.CylinderGeometry(spacing,spacing,1,6,1,false);geometry.rotateX(Math.PI/2);
  material=new THREE.MeshStandardMaterial({roughness:.58,metalness:.03,transparent:true,opacity:Number($("opacity").value)});
@@ -83,12 +110,12 @@ async function loadData(){
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
  mesh.position.set(-cx,-cy,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
- $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_mm.length-1;
- $("legendMax").textContent=Number(payload.max_mm).toFixed(1)+" mm";error.style.display="none";renderFrame(0);
+ $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;initMap();
+ $("legendMax").textContent=Number(payload.max_in).toFixed(2)+" in";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
 }
 $("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
-$("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_mm.length),650)}else clearInterval(timer)});
+$("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
 $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.round(Number(e.target.value)*100)+"%";if(material)material.opacity=Number(e.target.value)});
