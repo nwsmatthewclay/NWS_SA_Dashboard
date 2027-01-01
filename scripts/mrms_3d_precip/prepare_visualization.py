@@ -10,8 +10,6 @@ import requests
 import shapely
 from pyproj import Transformer
 from scipy.spatial import cKDTree
-from scipy.interpolate import RegularGridInterpolator
-from scipy.ndimage import distance_transform_edt
 
 MM_TO_IN=1/25.4
 BIAS_FACTOR=0.80
