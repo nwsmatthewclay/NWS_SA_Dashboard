@@ -52,19 +52,19 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 const root=document.getElementById("scene"),error=document.getElementById("error");
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x081522);
-const camera=new THREE.PerspectiveCamera(42,1,.1,10000);camera.position.set(0,-170,150);
+const camera=new THREE.PerspectiveCamera(42,1,.1,10000);camera.up.set(0,0,1);camera.position.set(0,-170,150);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;root.appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,0,0);
 scene.add(new THREE.HemisphereLight(0xb9dcf5,0x182535,2));
 const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180);scene.add(key);
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.z=-.5;scene.add(floor);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
 let payload=null,mesh=null,playing=false,timer=null,frame=0,baseHeights=null,material=null;
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function renderFrame(i){
  if(!payload||!mesh)return;frame=i;const vals=payload.frames_mm[i];let peak=0;
- for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(payload.max_mm,1))*18*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,h,1);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,payload.max_mm))}
+ for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(payload.max_mm,1))*18*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,payload.max_mm))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative precipitation · "+(i+1)+" of "+payload.times.length;
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(1)+" mm";$("frame").value=i;
@@ -82,7 +82,7 @@ async function loadData(){
  mesh=new THREE.InstancedMesh(geometry,material,n);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
  mesh.position.set(-cx,-cy,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
- camera.position.set(0,-span*1.1,span*.85);controls.target.set(0,0,0);controls.update();
+ camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
  $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_mm.length-1;
  $("legendMax").textContent=Number(payload.max_mm).toFixed(1)+" mm";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
