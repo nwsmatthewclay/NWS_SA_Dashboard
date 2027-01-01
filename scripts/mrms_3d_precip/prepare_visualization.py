@@ -9,7 +9,9 @@ import geopandas as gpd
 import requests
 import shapely
 from pyproj import Transformer
-from scipy.spatial import cKDTree\nfrom scipy.interpolate import RegularGridInterpolator\nfrom scipy.ndimage import distance_transform_edt
+from scipy.spatial import cKDTree
+from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import distance_transform_edt
 
 MM_TO_IN=1/25.4
 BIAS_FACTOR=0.80
@@ -145,7 +147,8 @@ def load_ratio_fields(lat, lon):
   vals=np.where(np.isfinite(vals),vals,10.0)
   sampled.append(np.clip(vals,0,45).astype(np.float32))
  return np.stack(sampled),cfg
-\ndef build(d,mask,key,outdir,max_cells,boundaries):
+
+def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
  if not len(sel): raise RuntimeError(f"No MRMS grid cells selected for {key}")
  idx=sel[np.unique(np.linspace(0,len(sel)-1,min(len(sel),max_cells),dtype=np.int64))]
