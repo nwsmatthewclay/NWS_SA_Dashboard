@@ -76,7 +76,7 @@ async function loadData(){
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
  payload=JSON.parse(textData);if(!payload.frames_mm?.length||!payload.x_km?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
  const n=payload.x_km.length;if(payload.frames_mm.some(row=>row.length!==n))throw new Error("QPE frame length does not match coordinate arrays.");
- const spacing=Math.max(.25,Math.min(2,Math.sqrt((Math.max(...payload.x_km)-Math.min(...payload.x_km))*(Math.max(...payload.y_km)-Math.min(...payload.y_km))/n)*.68));
+ const spacing=Number(payload.hex_radius_km)||0.58;
  const geometry=new THREE.CylinderGeometry(spacing,spacing,1,6,1,false);geometry.rotateX(Math.PI/2);
  material=new THREE.MeshStandardMaterial({roughness:.58,metalness:.03,transparent:true,opacity:Number($("opacity").value)});
  mesh=new THREE.InstancedMesh(geometry,material,n);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
