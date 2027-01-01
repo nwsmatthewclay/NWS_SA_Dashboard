@@ -130,6 +130,10 @@ jobs:
               assert payload["display_units"] == "inches", filename
               assert payload["basemap_lines"] == [], filename
               assert all(len(line) >= 2 for line in payload["basemap_lines"]), filename
+              tiles = payload.get("basemap_tiles", [])
+              assert len(tiles) > 0, f"{filename}: no basemap tiles generated"
+              assert all(tile.get("url", "").startswith("https://") and len(tile.get("xy", [])) == 4 for tile in tiles), filename
+              print(f"Basemap tiles validated for {filename}: {len(tiles)}")
               assert payload["bias_correction_percent"] == 20, filename
               assert 0.799 <= payload["bias_correction_factor"] <= 0.801, filename
               assert len(payload["times"]) == 72, (filename, len(payload["times"]))
