@@ -153,7 +153,7 @@ def decode_grib(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, str, st
     # GRIB files are kept gzip-compressed in raw/. Decode to a temporary GRIB2 file.
     temp = path.with_suffix("") if path.suffix == ".gz" else path.with_name(path.name + ".decode")
     with path.open("rb") as probe:
-        is_gzip = probe.read(2) == b"\\x1f\\x8b"
+        is_gzip = probe.read(2) == bytes.fromhex("1f8b")
     opener = gzip.open if is_gzip else open
     with opener(path, "rb") as src, temp.open("wb") as dst:
         shutil.copyfileobj(src, dst)
