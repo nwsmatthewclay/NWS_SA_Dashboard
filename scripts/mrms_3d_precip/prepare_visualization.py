@@ -180,6 +180,8 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
  ratio_frames=np.broadcast_to(slr_grid,(hourly_mm.shape[0],len(idx))).copy().astype(np.float32)
  for hour in range(hourly_mm.shape[0]):
+  if hour < 13:
+   continue
   snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*slr_grid,0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
  snow_peak=float(np.nanmax(snow_frames))
