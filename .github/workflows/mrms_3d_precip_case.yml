@@ -134,6 +134,10 @@ jobs:
                           assert abs(corrected - raw * 0.8) <= 0.002, (filename, raw, corrected)
               assert len(payload["cities"]) > 0, filename
               if filename.startswith("ny_"):
+                  assert payload["altona_windfarm_mask_radius_km"] == 3.0
+                  assert payload["altona_windfarm_cells_interpolated"] >= 0
+                  print(f"Altona wind-farm outliers interpolated across cumulative frames: {payload['altona_windfarm_cells_interpolated']}")
+              if filename.startswith("ny_"):
                   assert "Ticonderoga" in [city["name"] for city in payload["cities"]], "Ticonderoga missing from NY cities"
                   assert "Saranac Lake" not in [city["name"] for city in payload["cities"]], "Saranac Lake should be replaced"
               assert all(0 <= city["cell_index"] < n for city in payload["cities"]), filename
