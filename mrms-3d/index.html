@@ -73,42 +73,34 @@ const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
 function selectedMax(){return $("qpeMode").value==="raw"?(payload.raw_max_in||payload.max_in):payload.max_in}
-function lonToTileX(lon,z){return (lon+180)/360*Math.pow(2,z)}
-function latToTileY(lat,z){const r=lat*Math.PI/180;return (1-Math.asinh(Math.tan(r))/Math.PI)/2*Math.pow(2,z)}
 async function addBaseMap(){
- if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.material.map?.dispose();baseMapMesh.material.dispose();baseMapMesh.geometry.dispose();baseMapMesh=null;}
- if(!$("basemapToggle").checked||!payload.map_bounds)return;
- const b=payload.map_bounds,z=currentPerspective==="vt"?7:8;
- const x0=Math.floor(lonToTileX(b.west,z)),x1=Math.floor(lonToTileX(b.east,z));
- const y0=Math.floor(latToTileY(b.north,z)),y1=Math.floor(latToTileY(b.south,z));
- const canvas=document.createElement("canvas"),tileSize=256;
- canvas.width=(x1-x0+1)*tileSize;canvas.height=(y1-y0+1)*tileSize;
- const ctx=canvas.getContext("2d");ctx.fillStyle="#dbe5e8";ctx.fillRect(0,0,canvas.width,canvas.height);
- const jobs=[];
- for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
-  jobs.push(new Promise(resolve=>{
-   const img=new Image();img.crossOrigin="anonymous";
-   img.onload=()=>{ctx.drawImage(img,(x-x0)*tileSize,(y-y0)*tileSize,tileSize,tileSize);resolve()};
-   img.onerror=()=>resolve();
-   img.src="https://basemaps.cartocdn.com/rastertiles/voyager/"+z+"/"+x+"/"+y+".png";
-  }));
- }
+ if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.traverse(o=>{if(o.material){o.material.map?.dispose();o.material.dispose()}if(o.geometry)o.geometry.dispose()});baseMapMesh=null;}
+ if(!$("basemapToggle").checked||!payload.basemap_tiles)return;
+ baseMapMesh=new THREE.Group();baseMapMesh.position.z=-.24;scene.add(baseMapMesh);
+ const jobs=payload.basemap_tiles.map(tile=>new Promise(resolve=>{
+  const img=new Image();img.crossOrigin="anonymous";
+  img.onload=()=>{
+   const texture=new THREE.Texture(img);texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;
+   const xy=tile.xy;
+   const geometry=new THREE.BufferGeometry();
+   geometry.setAttribute("position",new THREE.Float32BufferAttribute([
+    xy[0][0],xy[0][1],0, xy[1][0],xy[1][1],0, xy[2][0],xy[2][1],0, xy[3][0],xy[3][1],0
+   ],3));
+   geometry.setAttribute("uv",new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
+   geometry.setIndex([0,2,1,2,3,1]);geometry.computeVertexNormals();
+   const mat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,depthWrite:false});
+   const tileMesh=new THREE.Mesh(geometry,mat);baseMapMesh.add(tileMesh);resolve();
+  };
+  img.onerror=()=>resolve();img.src=tile.url;
+ }));
  await Promise.all(jobs);
- const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
- texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
- const minX=Math.min(...payload.x_km),maxX=Math.max(...payload.x_km),minY=Math.min(...payload.y_km),maxY=Math.max(...payload.y_km);
- const padX=(maxX-minX)*.025,padY=(maxY-minY)*.025;
- const width=maxX-minX+2*padX,height=maxY-minY+2*padY;
- const mat=new THREE.MeshBasicMaterial({map:texture,transparent:true,opacity:.98,side:THREE.DoubleSide});
- baseMapMesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),mat);
- baseMapMesh.position.set((minX+maxX)/2,(minY+maxY)/2,-.38);scene.add(baseMapMesh);
 }
 function initCityLabels(){
  cityLabels=[];
  payload.cities.forEach(city=>{
   const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— in</small>";
-  const label=new CSS2DObject(el);label.position.set(city.x_km,city.y_km,40);scene.add(label);
-  const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km,city.y_km,38)]);
+  const label=new CSS2DObject(el);label.position.set(city.x_km+4,city.y_km+4,40);scene.add(label);
+  const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km+4,city.y_km+4,38)]);
   const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xd5efff,transparent:true,opacity:.95,depthTest:false}));line.renderOrder=10;scene.add(line);
   const dot=new THREE.Mesh(new THREE.SphereGeometry(.55,8,8),new THREE.MeshBasicMaterial({color:0x8bd0ff,depthTest:false}));dot.position.set(city.x_km,city.y_km,.3);dot.renderOrder=11;scene.add(dot);
   cityLabels.push({label,element:el,city,line,dot});
@@ -121,15 +113,15 @@ function updateCityReadouts(i){
   element.innerHTML=city.name+"<small>"+value+"</small>";
   const h=(v===null||v===undefined)?0:Math.max(.16,Math.sqrt(Math.max(0,Number(v))/Math.max(selectedMax(),.01))*24*Number($("heightScale").value));
   const labelZ=Math.max(34,24*Number($("heightScale").value)+10);
-  label.position.set(city.x_km,city.y_km,labelZ);
-  line.geometry.dispose();line.geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km,city.y_km,labelZ-2)]);
+  label.position.set(city.x_km+4,city.y_km+4,labelZ);
+  line.geometry.dispose();line.geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km+4,city.y_km+4,labelZ-2)]);
  });
 }
 function renderFrame(i){
  if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
  for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
- $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative precipitation · "+(i+1)+" of "+payload.times.length;
+ $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative liquid QPE · Hour "+(i+1)+" (hours 1–"+(i+1)+")";
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
