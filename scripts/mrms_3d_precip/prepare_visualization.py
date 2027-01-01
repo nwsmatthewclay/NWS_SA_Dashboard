@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build separate Vermont and northern New York MRMS browser payloads."""
 from __future__ import annotations
-import argparse, gzip, json, zipfile
+import argparse, gzip, json, zipfile, base64, zlib
 from pathlib import Path
 import numpy as np
 import math
@@ -9,7 +9,7 @@ import geopandas as gpd
 import requests
 import shapely
 from pyproj import Transformer
-from scipy.spatial import cKDTree
+from scipy.spatial import cKDTree\nfrom scipy.interpolate import RegularGridInterpolator\nfrom scipy.ndimage import distance_transform_edt
 
 MM_TO_IN=1/25.4
 BIAS_FACTOR=0.80
@@ -119,7 +119,33 @@ def clean_altona_wind_artifact(lat,lon,hourly_mm,transformer):
    cleaned[hour,cell]=float(np.sum(vals*weights)/np.sum(weights));replacements+=1
  return cleaned,replacements
 
-def build(d,mask,key,outdir,max_cells,boundaries):
+
+def load_ratio_fields(lat, lon):
+ """Sample image-digitized ratio maps on MRMS points using an approximate lon/lat raster georeference."""
+ cfg=json.loads((Path(__file__).with_name("snow_ratio_fields.json")).read_text())
+ g=cfg["grid"]; w=int(g["width"]); h=int(g["height"])
+ lons=np.linspace(g["west_lon"],g["east_lon"],w)
+ lats=np.linspace(g["south_lat"],g["north_lat"],h)
+ fields=[]
+ for encoded in cfg["fields_b64"]:
+  a=np.frombuffer(zlib.decompress(base64.b64decode(encoded)),dtype=np.uint8).reshape(h,w).astype(float)/2.0
+  a[a>=127.5]=np.nan
+  # Fill map-label/line gaps from nearest valid color-classified pixel.
+  missing=~np.isfinite(a)
+  if missing.any():
+   nearest=distance_transform_edt(missing,return_distances=False,return_indices=True)
+   a=a[tuple(nearest)]
+  fields.append(a[::-1,:])
+ points=np.column_stack([np.asarray(lat,dtype=float),np.where(np.asarray(lon)>180,np.asarray(lon)-360,np.asarray(lon))])
+ sampled=[]
+ for a in fields:
+  interp=RegularGridInterpolator((lats,lons),a,bounds_error=False,fill_value=np.nan)
+  vals=interp(points)
+  # Outside the estimated image footprint use a conservative 10:1 fallback.
+  vals=np.where(np.isfinite(vals),vals,10.0)
+  sampled.append(np.clip(vals,0,45).astype(np.float32))
+ return np.stack(sampled),cfg
+\ndef build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
  if not len(sel): raise RuntimeError(f"No MRMS grid cells selected for {key}")
  idx=sel[np.unique(np.linspace(0,len(sel)-1,min(len(sel),max_cells),dtype=np.int64))]
@@ -147,6 +173,11 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "times":d["valid_times"].astype(str).tolist(),"x_km":np.round(xx,3).tolist(),"y_km":np.round(yy,3).tolist(),
   "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in corrected_frames],
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
+  "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
+  "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
+  "snow_max_in":round(snow_peak,3),"snow_ratio_periods":[{"start":"2026-12-28T12:00:00Z","end":"2026-12-29T12:00:00Z"},{"start":"2026-12-29T12:00:00Z","end":"2026-12-30T12:00:00Z"},{"start":"2026-12-30T12:00:00Z","end":"2026-12-31T12:00:00Z"}],
+  "snowfall_method":"Experimental image-derived spatial snow ratio × bias-corrected hourly liquid QPE; first 12 frames forced to zero.",
+  "snow_ratio_georeference":"Approximate linear lon/lat extent; not GIS georeferenced. Validate visually before operational use.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
