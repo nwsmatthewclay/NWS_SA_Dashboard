@@ -162,6 +162,17 @@ def load_ratio_fields(lat, lon):
  cumulative_mm=np.cumsum(np.where(np.isfinite(hourly_mm),hourly_mm,0.0),axis=0)
  raw_frames=cumulative_mm[:,idx]*MM_TO_IN
  corrected_frames=raw_frames*BIAS_FACTOR
+ ratio_periods,_ratio_meta=load_ratio_fields(lat[idx],lon[idx])
+ snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
+ ratio_frames=np.zeros_like(snow_hourly,dtype=np.float32)
+ for hour in range(hourly_mm.shape[0]):
+  if hour < 12:
+   continue
+  period=min((hour-12)//24,2)
+  ratio_frames[hour]=ratio_periods[period]
+  snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*ratio_periods[period],0.0)
+ snow_frames=np.cumsum(snow_hourly,axis=0)
+ snow_peak=float(np.nanmax(snow_frames))
  peak=float(np.nanmax(corrected_frames))
  raw_peak=float(np.nanmax(raw_frames))
  tree=cKDTree(np.column_stack([x,y])); cityrows=[]
