@@ -31,6 +31,15 @@ CITIES={
   ("Plattsburgh",44.6995,-73.4529),("Ticonderoga",43.8487,-73.4235),
   ("Lake Placid",44.2795,-73.9799),("Tupper Lake",44.2239,-74.4631),
   ("Malone",44.8487,-74.2949),("Massena",44.9281,-74.8919),
+ ],
+ "combined":[
+  ("Burlington",44.4759,-73.2121),("St. Albans",44.8107,-73.0832),
+  ("Middlebury",44.0153,-73.1673),("Montpelier",44.2601,-72.5754),
+  ("St. Johnsbury",44.4193,-72.0151),("Newport",44.9364,-72.2051),
+  ("Rutland",43.6106,-72.9726),("Bennington",42.8781,-73.1968),
+  ("Plattsburgh",44.6995,-73.4529),("Ticonderoga",43.8487,-73.4235),
+  ("Lake Placid",44.2795,-73.9799),("Tupper Lake",44.2239,-74.4631),
+  ("Malone",44.8487,-74.2949),("Massena",44.9281,-74.8919)
  ]
 }
 def county_masks(lat,lon,cache):
@@ -53,7 +62,8 @@ def county_masks(lat,lon,cache):
   "vt":np.asarray(shapely.intersects_xy(shapely.union_all(vt.geometry.tolist()),lon,lat)),
   "ny":np.asarray(shapely.intersects_xy(shapely.union_all(ny.geometry.tolist()),lon,lat))
  }
- return masks, {"vt":vt.geometry.tolist(),"ny":ny.geometry.tolist()}
+ masks["combined"]=masks["vt"]|masks["ny"]
+ return masks, {"vt":vt.geometry.tolist(),"ny":ny.geometry.tolist(),"combined":vt.geometry.tolist()+ny.geometry.tolist()}
 def tile_lon(x,z): return x / (2**z) * 360.0 - 180.0
 def tile_lat(y,z):
  n=math.pi*(1-2*y/(2**z))
@@ -163,5 +173,5 @@ def build(d,mask,key,outdir,max_cells,boundaries):
 def main():
  p=argparse.ArgumentParser();p.add_argument("--input",default="mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz");p.add_argument("--output-dir",default="mrms-3d/data");p.add_argument("--boundary-cache",default="mrms_3d_case/boundary_cache");p.add_argument("--max-cells",type=int,default=18000);a=p.parse_args()
  d=np.load(a.input);masks,boundaries=county_masks(d["latitude"],d["longitude"],Path(a.boundary_cache));out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
- for key in ("vt","ny"):build(d,masks[key],key,out,a.max_cells,boundaries[key])
+ for key in ("vt","ny","combined"):build(d,masks[key],key,out,a.max_cells,boundaries[key])
 if __name__=="__main__":main()
