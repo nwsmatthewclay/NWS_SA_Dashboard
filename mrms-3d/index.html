@@ -46,7 +46,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
 <div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option></select></div>
-<div class="full"><label for="basemapToggle">Geographic base map <input id="basemapToggle" type="checkbox" checked style="width:auto;accent-color:#55b5f3"></label><div class="note">OpenStreetMap roads, towns and water beneath the precipitation grid.</div></div>
+<div class="full"><label for="basemapToggle">Geographic base map <input id="basemapToggle" type="checkbox" checked style="width:auto;accent-color:#55b5f3"></label><div class="note">Locally generated, georeferenced county outlines beneath the precipitation grid.</div></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show cumulative QPE. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
@@ -74,26 +74,18 @@ function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const
 function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
 function selectedMax(){return $("qpeMode").value==="raw"?(payload.raw_max_in||payload.max_in):payload.max_in}
 async function addBaseMap(){
- if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.traverse(o=>{if(o.material){o.material.map?.dispose();o.material.dispose()}if(o.geometry)o.geometry.dispose()});baseMapMesh=null;}
- if(!$("basemapToggle").checked||!payload.basemap_tiles)return;
- baseMapMesh=new THREE.Group();baseMapMesh.position.z=-.24;scene.add(baseMapMesh);
- const jobs=payload.basemap_tiles.map(tile=>new Promise(resolve=>{
-  const img=new Image();img.crossOrigin="anonymous";
-  img.onload=()=>{
-   const texture=new THREE.Texture(img);texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;
-   const xy=tile.xy;
-   const geometry=new THREE.BufferGeometry();
-   geometry.setAttribute("position",new THREE.Float32BufferAttribute([
-    xy[0][0],xy[0][1],0, xy[1][0],xy[1][1],0, xy[2][0],xy[2][1],0, xy[3][0],xy[3][1],0
-   ],3));
-   geometry.setAttribute("uv",new THREE.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));
-   geometry.setIndex([0,2,1,2,3,1]);geometry.computeVertexNormals();
-   const mat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,depthWrite:false});
-   const tileMesh=new THREE.Mesh(geometry,mat);baseMapMesh.add(tileMesh);resolve();
-  };
-  img.onerror=()=>resolve();img.src=tile.url;
- }));
- await Promise.all(jobs);
+ if(baseMapMesh){scene.remove(baseMapMesh);baseMapMesh.traverse(o=>{if(o.material)o.material.dispose();if(o.geometry)o.geometry.dispose()});baseMapMesh=null;}
+ if(!$("basemapToggle").checked||!payload.basemap_lines?.length)return;
+ baseMapMesh=new THREE.Group();baseMapMesh.position.z=-.28;scene.add(baseMapMesh);
+ // Local county outlines are projected into the exact same UTM coordinate
+ // system and origin as the MRMS cells; no remote tile/CORS dependency.
+ for(const coords of payload.basemap_lines){
+  if(!coords||coords.length<2)continue;
+  const points=coords.map(pt=>new THREE.Vector3(pt[0],pt[1],0));
+  const geometry=new THREE.BufferGeometry().setFromPoints(points);
+  const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0x7d9eb5,transparent:true,opacity:.9,depthTest:false}));
+  line.renderOrder=2;baseMapMesh.add(line);
+ }
 }
 function initCityLabels(){
  cityLabels=[];
@@ -129,7 +121,7 @@ async function loadData(){
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
- payload=JSON.parse(textData);if(!payload.frames_in?.length||!payload.x_km?.length||!payload.cities?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
+ payload=JSON.parse(textData);if(!payload.frames_in?.length||!payload.x_km?.length||!payload.cities?.length||!payload.basemap_lines?.length)throw new Error("The data file is missing coordinate or QPE frame arrays.");
  const n=payload.x_km.length;if(payload.frames_in.some(row=>row.length!==n))throw new Error("QPE frame length does not match coordinate arrays.");
  const spacing=Number(payload.hex_radius_km)||0.58;
  const geometry=new THREE.CylinderGeometry(spacing,spacing,1,6,1,false);geometry.rotateX(Math.PI/2);
