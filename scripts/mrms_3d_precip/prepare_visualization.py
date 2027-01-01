@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse, gzip, json, zipfile
 from pathlib import Path
 import numpy as np
+import math
 import geopandas as gpd
 import requests
 import shapely
@@ -47,6 +48,27 @@ def county_masks(lat,lon,cache):
   "vt":np.asarray(shapely.intersects_xy(shapely.union_all(vt.geometry.tolist()),lon,lat)),
   "ny":np.asarray(shapely.intersects_xy(shapely.union_all(ny.geometry.tolist()),lon,lat))
  }
+def tile_lon(x,z): return x / (2**z) * 360.0 - 180.0
+def tile_lat(y,z):
+ n=math.pi*(1-2*y/(2**z))
+ return math.degrees(math.atan(math.sinh(n)))
+def basemap_tiles(bounds,key,transformer,cx,cy):
+ z=7 if key=='vt' else 8
+ west,east,south,north=bounds
+ x0=int(math.floor((west+180)/360*(2**z))); x1=int(math.floor((east+180)/360*(2**z)))
+ def ty(lat):
+  r=math.radians(max(-85.0511,min(85.0511,lat)))
+  return (1-math.asinh(math.tan(r))/math.pi)/2*(2**z)
+ y0=int(math.floor(ty(north))); y1=int(math.floor(ty(south)))
+ tiles=[]
+ for tx in range(x0,x1+1):
+  for yy in range(y0,y1+1):
+   corners=[(tile_lon(tx,z),tile_lat(yy,z)),(tile_lon(tx+1,z),tile_lat(yy,z)),(tile_lon(tx,z),tile_lat(yy+1,z)),(tile_lon(tx+1,z),tile_lat(yy+1,z))]
+   xy=[]
+   for lon0,lat0 in corners:
+    px,py=transformer.transform(lon0,lat0); xy.append([round((px-cx)/1000,5),round((py-cy)/1000,5)])
+   tiles.append({'url':f'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{tx}/{yy}.png','xy':xy})
+ return tiles
 def build(d,mask,key,outdir,max_cells):
  sel=np.flatnonzero(mask)
  if not len(sel): raise RuntimeError(f"No MRMS grid cells selected for {key}")
@@ -72,7 +94,7 @@ def build(d,mask,key,outdir,max_cells):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
-  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
+  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"basemap_tiles":basemap_tiles((float(np.min(lon[idx])),float(np.max(lon[idx])),float(np.min(lat[idx])),float(np.max(lat[idx]))),key,tr,cx,cy),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
