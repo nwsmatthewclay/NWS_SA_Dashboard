@@ -116,25 +116,26 @@ def county_mask(lat: np.ndarray, lon: np.ndarray, work: Path) -> tuple[np.ndarra
     selected_names: list[str] = []
     session = requests.Session()
     session.headers.update({"User-Agent": "NWS-BTV-MRMS-Case-Review/1.0"})
-    for statefp in COUNTIES:
-        zip_path = work / f"tl_2024_{statefp}_county.zip"
-        if not zip_path.exists():
-            url = f"https://www2.census.gov/geo/tiger/TIGER2024/COUNTY/{zip_path.name}"
-            response = session.get(url, timeout=120)
-            response.raise_for_status()
-            zip_path.write_bytes(response.content)
-        extract_dir = work / f"tiger_{statefp}"
-        shp = list(extract_dir.rglob("*.shp")) if extract_dir.exists() else []
-        if not shp:
-            extract_dir.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(zip_path) as archive:
-                archive.extractall(extract_dir)
-            shp = list(extract_dir.rglob("*.shp"))
-        if not shp:
-            raise RuntimeError(f"No county shapefile found in {zip_path}")
-        frame = gpd.read_file(shp[0])
-        chosen = frame[(frame["STATEFP"] == statefp) & frame["NAME"].isin(COUNTIES[statefp])]
-        expected = COUNTIES[statefp]
+    # Census publishes the 2024 county layer as one national archive,
+    # not separate state archives in this directory.
+    zip_path = work / "tl_2024_us_county.zip"
+    if not zip_path.exists():
+        url = "https://www2.census.gov/geo/tiger/TIGER2024/COUNTY/tl_2024_us_county.zip"
+        response = session.get(url, timeout=(30, 300))
+        response.raise_for_status()
+        zip_path.write_bytes(response.content)
+    extract_dir = work / "tiger_us_county"
+    shp = list(extract_dir.rglob("tl_2024_us_county.shp")) if extract_dir.exists() else []
+    if not shp:
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path) as archive:
+            archive.extractall(extract_dir)
+        shp = list(extract_dir.rglob("tl_2024_us_county.shp"))
+    if not shp:
+        raise RuntimeError(f"No national county shapefile found in {zip_path}")
+    frame = gpd.read_file(shp[0])
+    for statefp, expected in COUNTIES.items():
+        chosen = frame[(frame["STATEFP"] == statefp) & frame["NAME"].isin(expected)]
         found = set(chosen["NAME"].tolist())
         if found != expected:
             raise RuntimeError(f"County boundary mismatch for state {statefp}: missing {sorted(expected-found)}")
