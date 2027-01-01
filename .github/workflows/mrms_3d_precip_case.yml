@@ -108,6 +108,15 @@ jobs:
               assert payload["perspective_title"] == title, (filename, payload.get("perspective_title"))
               assert payload["counties"] == counties, (filename, payload.get("counties"))
               assert payload["display_units"] == "inches", filename
+              assert payload["bias_correction_percent"] == 20, filename
+              assert 0.799 <= payload["bias_correction_factor"] <= 0.801, filename
+              assert len(payload["raw_frames_in"]) == 72, filename
+              assert all(len(row) == n for row in payload["raw_frames_in"]), filename
+              for raw_row, corrected_row in zip(payload["raw_frames_in"], payload["frames_in"]):
+                  for raw, corrected in zip(raw_row, corrected_row):
+                      if raw is not None:
+                          assert corrected is not None
+                          assert abs(corrected - raw * 0.8) <= 0.002, (filename, raw, corrected)
               assert len(payload["times"]) == 72, (filename, len(payload["times"]))
               assert len(payload["frames_in"]) == 72, (filename, len(payload["frames_in"]))
               n = len(payload["x_km"])
