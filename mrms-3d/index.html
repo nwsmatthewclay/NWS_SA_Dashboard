@@ -97,7 +97,7 @@ function renderFrame(i){
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
- try{const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
+ try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}if(leafletMap){leafletMap.remove();leafletMap=null;cityMarkers=[];}const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
