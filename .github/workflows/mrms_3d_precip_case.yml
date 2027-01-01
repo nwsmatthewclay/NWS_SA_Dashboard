@@ -139,11 +139,18 @@ jobs:
               assert all(len(row) == n for row in payload["frames_in"]), filename
               assert len(payload["raw_frames_in"]) == 72, filename
               assert len(payload["snow_frames_in"]) == 72, filename
+              assert len(payload["calibrated_snow_frames_in"]) == 72, filename
+              assert len(payload["raw_snow_frames_in"]) == 72, filename
+              assert payload["storm_bias_correction_station_pairs"] == 37, filename
+              assert payload["storm_bias_correction_factor_range"][0] > 0, filename
+              assert payload["storm_bias_correction_factor_range"][1] >= 1, filename
               assert len(payload["ratio_frames"]) == 72, filename
               assert all(len(row) == n for row in payload["snow_frames_in"]), filename
               assert all(len(row) == n for row in payload["ratio_frames"]), filename
               snow = np.asarray(payload["snow_frames_in"], dtype=float)
+              raw_snow = np.asarray(payload["raw_snow_frames_in"], dtype=float)
               assert np.all(np.diff(snow, axis=0) >= -0.002), filename
+              assert np.all(np.diff(raw_snow, axis=0) >= -0.002), filename
               assert "daily NWS observed station-SLR grid" in payload["snowfall_method"], filename
               assert "linear interpolation" in payload["snow_ratio_method"], filename
               assert payload["snow_ratio_station_count_by_day"] == {"day1": 46, "day2": 42, "day3": 38}, filename
