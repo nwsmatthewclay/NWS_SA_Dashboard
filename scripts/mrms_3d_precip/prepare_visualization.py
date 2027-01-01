@@ -127,24 +127,30 @@ def load_daily_slr(lat, lon):
  root=Path(__file__).resolve().parents[2]
  grid_path=root/"scripts"/"mrms_3d_precip"/"daily_slr_grids.json"
  station_path=root/"scripts"/"mrms_3d_precip"/"DailySnowRatio.json"
+ bias_path=root/"scripts"/"mrms_3d_precip"/"storm_bias_correction_grid.json"
  grid=json.loads(grid_path.read_text(encoding="utf-8"))
+ bias=json.loads(bias_path.read_text(encoding="utf-8"))
  bounds=grid["bounds"]; width=int(grid["width"]); height=int(grid["height"])
  west,east,south,north=(float(bounds[k]) for k in ("west","east","south","north"))
  lon=np.where(np.asarray(lon,dtype=float)>180,np.asarray(lon,dtype=float)-360,np.asarray(lon,dtype=float))
  lat=np.asarray(lat,dtype=float)
  col=(lon-west)/(east-west)*(width-1); row=(north-lat)/(north-south)*(height-1)
  coords=np.vstack([row.ravel(),col.ravel()]); fields={}
+ bgrid=bias["grid"]; bh=int(bgrid["height"]); bw=int(bgrid["width"])
+ if (bh,bw)!=(height,width): raise RuntimeError("Storm bias-correction grid does not match daily SLR grid")
+ bias_arr=np.asarray(bgrid["values"],dtype=np.float32)
+ bias_field=map_coordinates(bias_arr,coords,order=1,mode="nearest").astype(np.float32)
  for day in ("day1","day2","day3"):
   arr=np.asarray(grid["days"][day],dtype=np.float32)
   if arr.shape!=(height,width): raise RuntimeError(f"{day} SLR grid shape {arr.shape} != {(height,width)}")
-  fields[day]=map_coordinates(arr,coords,order=1,mode="nearest").astype(np.float32)
+  fields[day]=(map_coordinates(arr,coords,order=1,mode="nearest")*bias_field).astype(np.float32)
  stations=json.loads(station_path.read_text(encoding="utf-8"))
  points=[]
  for feature in stations.get("features",[]):
   props=feature.get("properties",{}); geom=feature.get("geometry",{})
   if geom.get("type")=="Point" and len(geom.get("coordinates",[]))>=2:
    xy=geom["coordinates"]; points.append({"site":str(props.get("site","")),"lon":float(xy[0]),"lat":float(xy[1])})
- return fields,points,grid
+ return fields,points,grid,bias
 
 def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
@@ -163,14 +169,17 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  cumulative_mm=np.cumsum(np.where(np.isfinite(hourly_mm),hourly_mm,0.0),axis=0)
  raw_frames=cumulative_mm[:,idx]*MM_TO_IN
  corrected_frames=raw_frames*BIAS_FACTOR
- daily_slr,slr_stations,slr_grid_meta=load_daily_slr(lat[idx],lon[idx])
+ daily_slr,slr_stations,slr_grid_meta,bias_meta=load_daily_slr(lat[idx],lon[idx])
  snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
+ raw_snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
  ratio_frames=np.zeros((hourly_mm.shape[0],len(idx)),dtype=np.float32)
  for hour in range(hourly_mm.shape[0]):
   day_key="day1" if hour<24 else ("day2" if hour<48 else "day3")
   slr_grid=daily_slr[day_key]; ratio_frames[hour]=slr_grid
   snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*slr_grid,0.0)
+  raw_snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*slr_grid,0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
+ raw_snow_frames=np.cumsum(raw_snow_hourly,axis=0)
  snow_peak=float(np.nanmax(snow_frames))
  peak=float(np.nanmax(corrected_frames))
  raw_peak=float(np.nanmax(raw_frames))
@@ -184,6 +193,11 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in corrected_frames],
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
+  "calibrated_snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
+  "raw_snow_frames_in":[[round(float(v),3) for v in row] for row in raw_snow_frames],
+  "storm_bias_correction_method":bias_meta["method"],
+  "storm_bias_correction_station_pairs":int(bias_meta["metadata"]["matched_station_pairs"]),
+  "storm_bias_correction_factor_range":[float(bias_meta["metadata"]["factor_min"]),float(bias_meta["metadata"]["factor_max"])],
   "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
   "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Three separate daily NWS Burlington station-observed SLR grids; linear interpolation between all valid stations with nearest-neighbor fill outside the convex hull; bilinearly sampled to MRMS cells without ratio clipping.",
   "snow_ratio_station_count_by_day":{day:int(slr_grid_meta["metadata"][day]["station_count"]) for day in ("day1","day2","day3")},
@@ -191,7 +205,7 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "snow_ratio_station_count":len(slr_stations),"snow_ratio_station_slr_median":None,"snow_ratio_station_slr_mean":None,"snow_ratio_nearest_fallback_cells":0,
   "snow_ratio_daily_periods":{"day1":"2026-12-28 12Z to 2026-12-29 12Z (7 AM–7 AM EST)","day2":"2026-12-29 12Z to 2026-12-30 12Z (7 AM–7 AM EST)","day3":"2026-12-30 12Z to 2026-12-31 12Z (7 AM–7 AM EST)"},
   "snow_ratio_grid_source":slr_grid_meta["method"],"snow_ratio_grid_bounds":slr_grid_meta["bounds"],"snow_ratio_station_locations":slr_stations,
-  "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed station-SLR grid; three independent 24-hour ratio fields applied across the 72-hour case.",
+  "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed station-SLR grid × spatial two-event storm-total bias correction; correction is held spatially constant across all three daily SLR fields to preserve temporal progression.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
