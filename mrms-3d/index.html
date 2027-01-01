@@ -212,8 +212,8 @@ function exportCanvas(i){
  const scale=Math.min(W/src.width,sceneH/src.height),dw=src.width*scale,dh=src.height*scale,dx=(W-dw)/2,dy=sceneTop+(sceneH-dh)/2;
  ctx.drawImage(src,dx,dy,dw,dh);
  // Recreate city callouts because CSS2D labels are not included in WebGL capture.
- cityLabels.filter(({city})=>cityVisibility.get(city.name)).forEach(({label,city})=>{const p=label.position.clone().project(camera);if(p.z< -1||p.z>1||p.x< -1||p.x>1||p.y< -1||p.y>1)return;
-  const x=dx+(p.x+1)*.5*dw,y=dy+(-p.y+1)*.5*dh,v=(selectedFrames()[i]||[])[city.cell_index],value=(v===null||v===undefined)?"—":Number(v).toFixed(1)+" "+displayUnit();
+ cityLabels.filter(({city})=>cityVisibility.get(city.name)).forEach(({label,city})=>{const p=label.position.clone().project(camera);
+  const x=Math.max(dx+55,Math.min(dx+dw-55,dx+(p.x+1)*.5*dw)),y=Math.max(sceneTop+104,Math.min(sceneTop+sceneH-24,dy+(-p.y+1)*.5*dh)),v=(selectedFrames()[i]||[])[city.cell_index],value=(v===null||v===undefined)?"—":Number(v).toFixed(1)+" "+displayUnit();
   ctx.font="700 12px Arial";const tw=Math.max(ctx.measureText(city.name).width,ctx.measureText(value).width)+16,th=35;
   ctx.fillStyle="rgba(5,20,34,.94)";ctx.strokeStyle="#d6eaf8";ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(x-tw/2,y-th,tw,th,5);ctx.fill();ctx.stroke();
   ctx.textAlign="center";ctx.fillStyle="#fff";ctx.fillText(city.name,x,y-20);ctx.fillStyle="#c7e7fb";ctx.font="600 11px Arial";ctx.fillText(value,x,y-7);
