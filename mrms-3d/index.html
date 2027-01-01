@@ -47,7 +47,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="full"><label for="frame"><span>Time step</span><span id="timeStep">—</span></label><input id="frame" type="range" min="0" max="71" value="0" disabled></div>
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
-<div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option><option value="snow">Experimental cumulative snowfall</option><option value="ratio">Observed snow-to-liquid ratio</option></select></div>
+<div class="full"><label for="qpeMode">Variable</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option><option value="snow">Experimental cumulative snowfall</option></select></div>
 
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
@@ -63,7 +63,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="export-actions"><button id="exportGif">Export animated GIF</button><button id="exportPng">Export current frame PNG</button><span class="export-progress" id="exportStatus" aria-live="polite">Ready to export · use the perspective and variable selectors above.</span></div>
 <div class="export-note">Exports use the selected perspective and variable, the requested inclusive hour range, and the current camera angle/zoom. GIFs include a title bar, valid time, legend, units, data attribution, and NWS Burlington identification. Basemap tiles are sourced from CARTO / OpenStreetMap and attributed in the export.</div>
 </section>
-<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values. Snowfall and ratio layers are image-derived estimates with approximate geographic alignment; do not use as operational observations.</footer>
+<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values. Snowfall is an experimental MRMS-derived estimate calibrated against available snowfall reports; SLR fields are internal model inputs, not an operational observation product.</footer>
 </main>
 <script type="module">
 import * as THREE from "three";
