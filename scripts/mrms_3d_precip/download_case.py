@@ -169,7 +169,18 @@ def decode_grib(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, str, st
             lat = np.asarray(ds["latitude"].values, dtype=np.float32)
             lon = np.asarray(ds["longitude"].values, dtype=np.float32)
             units = str(da.attrs.get("units", "unknown"))
-            if values.ndim != 2 or lat.shape != values.shape or lon.shape != values.shape:
+            if values.ndim != 2:
+                raise RuntimeError(f"Expected a 2-D QPE field; found {values.shape}")
+            # cfgrib exposes regular-grid coordinates as 1-D axes. Expand them
+            # in the same row/column order as the 2-D data field.
+            if lat.ndim == 1 and lon.ndim == 1:
+                if (lat.size, lon.size) != values.shape:
+                    raise RuntimeError(
+                        f"Coordinate axes do not match QPE grid: values={values.shape}, "
+                        f"latitude={lat.shape}, longitude={lon.shape}"
+                    )
+                lon, lat = np.meshgrid(lon, lat)
+            elif lat.shape != values.shape or lon.shape != values.shape:
                 raise RuntimeError(
                     f"Unexpected GRIB grid shapes: values={values.shape}, lat={lat.shape}, lon={lon.shape}"
                 )
