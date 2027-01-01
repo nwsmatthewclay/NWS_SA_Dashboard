@@ -86,7 +86,8 @@ function updateCityReadouts(i){
  $("cityReadouts").innerHTML=html;
  cityMarkers.forEach(({marker,city})=>{
    const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
-   marker.setIcon(L.divIcon({className:"",html:"<span class=city-tag>"+city.name+"<br><small>"+value+"</small></span>",iconSize:null,iconAnchor:[0,8]}));\n   marker.setPopupContent("<b>"+city.name+"</b><br>Cumulative QPE: "+value+"<br>"+payload.times[i]);
+   marker.setIcon(L.divIcon({className:"",html:"<span class=city-tag>"+city.name+"<br><small>"+value+"</small></span>",iconSize:null,iconAnchor:[0,8]}));
+   marker.setPopupContent("<b>"+city.name+"</b><br>Cumulative QPE: "+value+"<br>"+payload.times[i]);
  });
 }
 function renderFrame(i){
@@ -114,7 +115,8 @@ async function loadData(){
  $("legendMax").textContent=Number(payload.max_in).toFixed(2)+" in";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
 }
-$("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});\n$("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});\n$("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
+$("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});
+$("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
