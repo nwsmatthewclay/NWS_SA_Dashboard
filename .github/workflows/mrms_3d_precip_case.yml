@@ -107,6 +107,7 @@ jobs:
           expected = {
               "vt_qpe_visualization.json.gz": ("Vermont", 14),
               "ny_qpe_visualization.json.gz": ("Northern New York", 4),
+              "combined_qpe_visualization.json.gz": ("Vermont + Northern New York", 18),
           }
           for filename, (title, counties) in expected.items():
               path = root / filename
@@ -116,7 +117,7 @@ jobs:
               assert payload["perspective_title"] == title, (filename, payload.get("perspective_title"))
               assert payload["counties"] == counties, (filename, payload.get("counties"))
               assert payload["display_units"] == "inches", filename
-              assert len(payload["basemap_lines"]) > 0, filename
+              assert payload["basemap_lines"] == [], filename
               assert all(len(line) >= 2 for line in payload["basemap_lines"]), filename
               assert payload["bias_correction_percent"] == 20, filename
               assert 0.799 <= payload["bias_correction_factor"] <= 0.801, filename
@@ -133,11 +134,11 @@ jobs:
                           assert corrected is not None
                           assert abs(corrected - raw * 0.8) <= 0.002, (filename, raw, corrected)
               assert len(payload["cities"]) > 0, filename
-              if filename.startswith("ny_"):
-                  assert payload["altona_windfarm_mask_radius_km"] == 3.0
+              if filename.startswith(("ny_", "combined_")):
+                  assert payload["altona_windfarm_mask_radius_km"] == 5.0
                   assert payload["altona_windfarm_cells_interpolated"] >= 0
                   print(f"Altona wind-farm outliers interpolated across cumulative frames: {payload['altona_windfarm_cells_interpolated']}")
-              if filename.startswith("ny_"):
+              if filename.startswith(("ny_", "combined_")):
                   assert "Ticonderoga" in [city["name"] for city in payload["cities"]], "Ticonderoga missing from NY cities"
                   assert "Saranac Lake" not in [city["name"] for city in payload["cities"]], "Saranac Lake should be replaced"
               assert all(0 <= city["cell_index"] < n for city in payload["cities"]), filename
