@@ -214,16 +214,28 @@ def main() -> None:
                  index, len(times), valid_time.isoformat(), int(np.isfinite(selected).sum()))
 
     hourly = np.stack(qpe_fields, axis=0).astype(np.float32)
-    valid_count = np.isfinite(hourly).sum(axis=0).astype(np.uint8)
-    total_mm = np.nansum(hourly, axis=0).astype(np.float32)
-    total_mm[valid_count == 0] = np.nan
+    # Build a cumulative snapshot after EVERY hourly QPE field. This is the
+    # animation time dimension: cumulative_qpe_mm_by_hour[k, cell] is the
+    # running storm total after processing hour k. Missing bins are treated as
+    # zero only for the arithmetic; cumulative_valid_hour_count records data
+    # availability so cells with no valid samples remain NaN.
+    hourly_valid = np.isfinite(hourly)
+    valid_count = hourly_valid.sum(axis=0).astype(np.uint8)
+    cumulative_valid_count = np.cumsum(hourly_valid, axis=0).astype(np.uint8)
+    cumulative_mm = np.cumsum(np.where(hourly_valid, hourly, 0.0), axis=0, dtype=np.float64).astype(np.float32)
+    cumulative_mm[cumulative_valid_count == 0] = np.nan
+    total_mm = cumulative_mm[-1].copy()
 
+    # Store all cumulative frames in one compressed array so the renderer can
+    # animate without reopening or decoding 72 GRIB2 files.
     np.savez_compressed(
         processed_dir / "mrms_qpe_1h_pass2_vt_northern_ny_72h.npz",
         valid_times=np.array([t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in times]),
         latitude=reference_lat,
         longitude=reference_lon,
         hourly_qpe_mm=hourly,
+        cumulative_qpe_mm_by_hour=cumulative_mm,
+        cumulative_valid_hour_count=cumulative_valid_count,
         accumulated_qpe_mm=total_mm,
         valid_hour_count=valid_count,
     )
@@ -238,7 +250,10 @@ def main() -> None:
         "counties": selected_counties,
         "grib_variables": sorted(variables_seen),
         "grib_units": sorted(units_seen),
-        "accumulation": "sum of hourly nonnegative QPE values; missing/no-coverage values remain NaN and are not treated as zero",
+        "accumulation": "cumulative running sum after each hourly QPE field; missing/no-coverage values do not add rainfall and are tracked separately",
+        "animation_frames": len(times),
+        "animation_array": "cumulative_qpe_mm_by_hour[frame, grid_cell]",
+        "frame_semantics": "frame k is the cumulative QPE total after hourly file k; the time label is the MRMS file valid time",
         "download_records": downloads,
     }
     (processed_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
