@@ -65,8 +65,17 @@ jobs:
           assert meta["hours_requested"] == 72, meta["hours_requested"]
           assert meta["hours_downloaded"] == 72, meta["hours_downloaded"]
           assert data["hourly_qpe_mm"].shape[0] == 72
+          assert data["cumulative_qpe_mm_by_hour"].shape[0] == 72
+          assert data["cumulative_qpe_mm_by_hour"].shape[1] == data["latitude"].size
+          assert data["cumulative_valid_hour_count"].shape == data["cumulative_qpe_mm_by_hour"].shape
           assert data["latitude"].size > 0
           assert data["accumulated_qpe_mm"].size == data["latitude"].size
+          # Final animation frame must equal the final accumulated field.
+          assert np.allclose(
+              data["cumulative_qpe_mm_by_hour"][-1],
+              data["accumulated_qpe_mm"],
+              equal_nan=True,
+          )
           print(f"Validated {meta['hours_downloaded']} hours and {meta['grid_cells_retained']} grid cells.")
           print(f"UTC window: {meta['start_utc_inclusive']} to {meta['end_utc_exclusive']}")
           PY
