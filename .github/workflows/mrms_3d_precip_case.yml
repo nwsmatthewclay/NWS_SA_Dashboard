@@ -101,6 +101,7 @@ jobs:
         run: |
           python - <<'PY'
           import gzip, json
+          import numpy as np
           from pathlib import Path
 
           root = Path("mrms-3d/data")
@@ -127,6 +128,15 @@ jobs:
               assert n > 0 and len(payload["y_km"]) == n, filename
               assert all(len(row) == n for row in payload["frames_in"]), filename
               assert len(payload["raw_frames_in"]) == 72, filename
+              assert len(payload["snow_frames_in"]) == 72, filename
+              assert len(payload["ratio_frames"]) == 72, filename
+              assert all(len(row) == n for row in payload["snow_frames_in"]), filename
+              assert all(len(row) == n for row in payload["ratio_frames"]), filename
+              assert all(abs(float(v)) < 1e-6 for row in payload["snow_frames_in"][:12] for v in row), filename
+              snow = np.asarray(payload["snow_frames_in"], dtype=float)
+              assert np.all(np.diff(snow, axis=0) >= -0.002), filename
+              assert payload["snowfall_method"].startswith("Experimental image-derived"), filename
+              assert "not GIS georeferenced" in payload["snow_ratio_georeference"], filename
               assert all(len(row) == n for row in payload["raw_frames_in"]), filename
               for raw_row, corrected_row in zip(payload["raw_frames_in"], payload["frames_in"]):
                   for raw, corrected in zip(raw_row, corrected_row):
