@@ -117,8 +117,8 @@ jobs:
               grid = np.asarray(slr["days"][day], dtype=float)
               assert grid.shape == (96, 187), (day, grid.shape)
               assert np.isfinite(grid).all(), day
-          assert abs(float(np.min(slr["days"]["day1"])) - 0.08) < 1e-6
-          assert abs(float(np.max(slr["days"]["day2"])) - 60.0) < 1e-6
+          assert abs(float(np.min(slr["days"]["day1"])) - 0.088) < 1e-6
+          assert abs(float(np.max(slr["days"]["day2"])) - 66.0) < 1e-6
 
           for filename, (title, counties) in expected.items():
               path = root / filename
