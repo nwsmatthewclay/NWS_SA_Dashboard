@@ -107,17 +107,22 @@ function initCityLabels(){
  cityLabels=[];
  payload.cities.forEach(city=>{
   const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— in</small>";
-  const label=new CSS2DObject(el);label.position.set(city.x_km,city.y_km,2.5);scene.add(label);
-  cityLabels.push({label,element:el,city});
+  const label=new CSS2DObject(el);label.position.set(city.x_km,city.y_km,40);scene.add(label);
+  const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km,city.y_km,38)]);
+  const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xd5efff,transparent:true,opacity:.95,depthTest:false}));line.renderOrder=10;scene.add(line);
+  const dot=new THREE.Mesh(new THREE.SphereGeometry(.55,8,8),new THREE.MeshBasicMaterial({color:0x8bd0ff,depthTest:false}));dot.position.set(city.x_km,city.y_km,.3);dot.renderOrder=11;scene.add(dot);
+  cityLabels.push({label,element:el,city,line,dot});
  });
 }
 function updateCityReadouts(i){
  const vals=selectedFrames()[i]||[];
- cityLabels.forEach(({label,element,city})=>{
+ cityLabels.forEach(({label,element,city,line})=>{
   const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
   element.innerHTML=city.name+"<small>"+value+"</small>";
   const h=(v===null||v===undefined)?0:Math.max(.16,Math.sqrt(Math.max(0,Number(v))/Math.max(selectedMax(),.01))*24*Number($("heightScale").value));
-  label.position.set(city.x_km,city.y_km,h+.8);
+  const labelZ=Math.max(34,24*Number($("heightScale").value)+10);
+  label.position.set(city.x_km,city.y_km,labelZ);
+  line.geometry.dispose();line.geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km,city.y_km,labelZ-2)]);
  });
 }
 function renderFrame(i){
@@ -128,7 +133,7 @@ function renderFrame(i){
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
- try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}cityLabels.forEach(x=>scene.remove(x.label));cityLabels=[];const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
+ try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}cityLabels.forEach(x=>{scene.remove(x.label);scene.remove(x.line);scene.remove(x.dot);x.line.geometry.dispose();x.line.material.dispose();x.dot.geometry.dispose();x.dot.material.dispose();});cityLabels=[];const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
@@ -141,7 +146,7 @@ async function loadData(){
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
  mesh.position.set(0,0,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
- $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();
+ $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();await addBaseMap();
  $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
 }
@@ -151,6 +156,7 @@ $("qpeMode").addEventListener("change",()=>{if(payload){$("legendMax").textConte
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
+$("basemapToggle").addEventListener("change",()=>{if(payload)addBaseMap()});
 $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.round(Number(e.target.value)*100)+"%";if(material)material.opacity=Number(e.target.value)});
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);labelRenderer.setSize(w,h)}
 new ResizeObserver(resize).observe(root);resize();
