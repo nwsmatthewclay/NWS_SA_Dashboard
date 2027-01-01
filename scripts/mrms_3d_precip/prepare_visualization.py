@@ -23,7 +23,7 @@ CITIES={
   ("Rutland",43.6106,-72.9726),("Bennington",42.8781,-73.1968),
  ],
  "ny":[
-  ("Plattsburgh",44.6995,-73.4529),("Saranac Lake",44.3295,-74.1313),
+  ("Plattsburgh",44.6995,-73.4529),("Ticonderoga",43.8487,-73.4235),
   ("Lake Placid",44.2795,-73.9799),("Tupper Lake",44.2239,-74.4631),
   ("Malone",44.8487,-74.2949),("Massena",44.9281,-74.8919),
  ]
@@ -44,10 +44,11 @@ def county_masks(lat,lon,cache):
  ny=counties[(counties.STATEFP=="36") & counties.NAME.isin(NY_COUNTIES)]
  if set(vt.NAME)!=VT_COUNTIES or set(ny.NAME)!=NY_COUNTIES: raise RuntimeError("County boundary selection incomplete")
  lon=np.where(lon>180,lon-360,lon)
- return {
+ masks={
   "vt":np.asarray(shapely.intersects_xy(shapely.union_all(vt.geometry.tolist()),lon,lat)),
   "ny":np.asarray(shapely.intersects_xy(shapely.union_all(ny.geometry.tolist()),lon,lat))
  }
+ return masks, {"vt":vt.geometry.tolist(),"ny":ny.geometry.tolist()}
 def tile_lon(x,z): return x / (2**z) * 360.0 - 180.0
 def tile_lat(y,z):
  n=math.pi*(1-2*y/(2**z))
@@ -69,7 +70,19 @@ def basemap_tiles(bounds,key,transformer,cx,cy):
     px,py=transformer.transform(lon0,lat0); xy.append([round((px-cx)/1000,5),round((py-cy)/1000,5)])
    tiles.append({'url':f'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{tx}/{yy}.png','xy':xy})
  return tiles
-def build(d,mask,key,outdir,max_cells):
+def projected_boundary_lines(geometries,transformer,cx,cy):
+ lines=[]
+ for geom in geometries:
+  boundary=geom.boundary
+  parts=list(boundary.geoms) if hasattr(boundary,"geoms") else [boundary]
+  for part in parts:
+   coords=list(part.coords)
+   if len(coords)<2: continue
+   xs,ys=transformer.transform([c[0] for c in coords],[c[1] for c in coords])
+   lines.append([[round((float(x)-cx)/1000,4),round((float(y)-cy)/1000,4)] for x,y in zip(xs,ys)])
+ return lines
+
+def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
  if not len(sel): raise RuntimeError(f"No MRMS grid cells selected for {key}")
  idx=sel[np.unique(np.linspace(0,len(sel)-1,min(len(sel),max_cells),dtype=np.int64))]
@@ -94,7 +107,7 @@ def build(d,mask,key,outdir,max_cells):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
-  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"basemap_tiles":basemap_tiles((float(np.min(lon[idx])),float(np.max(lon[idx])),float(np.min(lat[idx])),float(np.max(lat[idx]))),key,tr,cx,cy),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
+  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"basemap_tiles":[],"basemap_lines":projected_boundary_lines(boundaries,tr,cx,cy),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
@@ -102,6 +115,6 @@ def build(d,mask,key,outdir,max_cells):
  print(f"{key}: {len(sel)} source cells, {len(idx)} display cells, {len(cityrows)} cities, corrected peak {peak:.3f} in (raw {raw_peak:.3f} in)")
 def main():
  p=argparse.ArgumentParser();p.add_argument("--input",default="mrms_3d_case/processed/mrms_qpe_1h_pass2_vt_northern_ny_72h.npz");p.add_argument("--output-dir",default="mrms-3d/data");p.add_argument("--boundary-cache",default="mrms_3d_case/boundary_cache");p.add_argument("--max-cells",type=int,default=18000);a=p.parse_args()
- d=np.load(a.input);masks=county_masks(d["latitude"],d["longitude"],Path(a.boundary_cache));out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
- for key in ("vt","ny"):build(d,masks[key],key,out,a.max_cells)
+ d=np.load(a.input);masks,boundaries=county_masks(d["latitude"],d["longitude"],Path(a.boundary_cache));out=Path(a.output_dir);out.mkdir(parents=True,exist_ok=True)
+ for key in ("vt","ny"):build(d,masks[key],key,out,a.max_cells,boundaries[key])
 if __name__=="__main__":main()
