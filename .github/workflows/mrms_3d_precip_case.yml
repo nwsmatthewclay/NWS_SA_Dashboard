@@ -110,6 +110,11 @@ jobs:
               assert payload["display_units"] == "inches", filename
               assert payload["bias_correction_percent"] == 20, filename
               assert 0.799 <= payload["bias_correction_factor"] <= 0.801, filename
+              assert len(payload["times"]) == 72, (filename, len(payload["times"]))
+              assert len(payload["frames_in"]) == 72, (filename, len(payload["frames_in"]))
+              n = len(payload["x_km"])
+              assert n > 0 and len(payload["y_km"]) == n, filename
+              assert all(len(row) == n for row in payload["frames_in"]), filename
               assert len(payload["raw_frames_in"]) == 72, filename
               assert all(len(row) == n for row in payload["raw_frames_in"]), filename
               for raw_row, corrected_row in zip(payload["raw_frames_in"], payload["frames_in"]):
@@ -117,11 +122,6 @@ jobs:
                       if raw is not None:
                           assert corrected is not None
                           assert abs(corrected - raw * 0.8) <= 0.002, (filename, raw, corrected)
-              assert len(payload["times"]) == 72, (filename, len(payload["times"]))
-              assert len(payload["frames_in"]) == 72, (filename, len(payload["frames_in"]))
-              n = len(payload["x_km"])
-              assert n > 0 and len(payload["y_km"]) == n, filename
-              assert all(len(row) == n for row in payload["frames_in"]), filename
               assert len(payload["cities"]) > 0, filename
               assert all(0 <= city["cell_index"] < n for city in payload["cities"]), filename
               print(f"Validated {filename}: {counties} counties, {n} display cells, {len(payload['cities'])} cities.")
