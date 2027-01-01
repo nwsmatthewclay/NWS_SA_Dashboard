@@ -107,7 +107,7 @@ async function loadData(){
  material=new THREE.MeshStandardMaterial({roughness:.58,metalness:.03,transparent:true,opacity:Number($("opacity").value)});
  mesh=new THREE.InstancedMesh(geometry,material,n);mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;scene.add(mesh);
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
- mesh.position.set(-cx,-cy,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
+ mesh.position.set(0,0,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
  $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();
  $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";error.style.display="none";renderFrame(0);
