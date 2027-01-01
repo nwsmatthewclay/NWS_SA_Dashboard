@@ -120,31 +120,44 @@ def clean_altona_wind_artifact(lat,lon,hourly_mm,transformer):
  return cleaned,replacements
 
 
-def load_ratio_fields(lat, lon):
- """Sample image-digitized ratio maps on MRMS points using an approximate lon/lat raster georeference."""
- cfg=json.loads((Path(__file__).with_name("snow_ratio_fields.json")).read_text())
- g=cfg["grid"]; w=int(g["width"]); h=int(g["height"])
- lons=np.linspace(g["west_lon"],g["east_lon"],w)
- lats=np.linspace(g["south_lat"],g["north_lat"],h)
- fields=[]
- for encoded in cfg["fields_b64"]:
-  a=np.frombuffer(zlib.decompress(base64.b64decode(encoded)),dtype=np.uint8).reshape(h,w).astype(float)/2.0
-  a[a>=127.5]=np.nan
-  # Fill map-label/line gaps from nearest valid color-classified pixel.
-  missing=~np.isfinite(a)
-  if missing.any():
-   nearest=distance_transform_edt(missing,return_distances=False,return_indices=True)
-   a=a[tuple(nearest)]
-  fields.append(a[::-1,:])
- points=np.column_stack([np.asarray(lat,dtype=float),np.where(np.asarray(lon)>180,np.asarray(lon)-360,np.asarray(lon))])
- sampled=[]
- for a in fields:
-  interp=RegularGridInterpolator((lats,lons),a,bounds_error=False,fill_value=np.nan)
-  vals=interp(points)
-  # Outside the estimated image footprint use a conservative 10:1 fallback.
-  vals=np.where(np.isfinite(vals),vals,10.0)
-  sampled.append(np.clip(vals,0,45).astype(np.float32))
- return np.stack(sampled),cfg
+def load_cocorahs_slr(lat, lon, transformer):
+ """Interpolate quality-controlled event SLR observations to MRMS display cells."""
+ import csv
+ source = Path(__file__).with_name("cocorahs_event_slr_qc.csv")
+ rows = list(csv.DictReader(source.open(newline="", encoding="utf-8")))
+ if len(rows) < 5:
+  raise RuntimeError(f"Only {len(rows)} quality-controlled CoCoRaHS SLR stations found")
+ st_lat = np.array([float(r["latitude"]) for r in rows])
+ st_lon = np.array([float(r["longitude"]) for r in rows])
+ st_slr = np.array([float(r["slr"]) for r in rows])
+ sx, sy = transformer.transform(st_lon, st_lat)
+ gx, gy = transformer.transform(np.where(np.asarray(lon)>180,np.asarray(lon)-360,np.asarray(lon)), np.asarray(lat))
+ station_xy = np.column_stack([sx, sy])
+ grid_xy = np.column_stack([gx, gy])
+ tree = cKDTree(station_xy)
+ k = min(8, len(rows))
+ distances, indices = tree.query(grid_xy, k=k)
+ if k == 1:
+  distances, indices = distances[:, None], indices[:, None]
+ max_distance_m = 75000.0
+ ratios = np.full(len(grid_xy), np.nan, dtype=np.float32)
+ for i, (dd, ii) in enumerate(zip(distances, indices)):
+  use = dd <= max_distance_m
+  if not np.any(use):
+   continue
+  d = dd[use]
+  vals = st_slr[ii[use]]
+  exact = d < 1.0
+  if np.any(exact):
+   ratios[i] = float(np.mean(vals[exact]))
+  else:
+   weights = 1.0 / np.maximum(d, 1000.0)**2
+   ratios[i] = float(np.sum(vals * weights) / np.sum(weights))
+ unsupported = ~np.isfinite(ratios)
+ if unsupported.any():
+  _, nearest_i = tree.query(grid_xy[unsupported], k=1)
+  ratios[unsupported] = st_slr[nearest_i]
+ return np.clip(ratios, 3.0, 35.0), rows, int(unsupported.sum()), float(np.median(st_slr)), float(np.mean(st_slr))
 
 def build(d,mask,key,outdir,max_cells,boundaries):
  sel=np.flatnonzero(mask)
@@ -163,15 +176,11 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  cumulative_mm=np.cumsum(np.where(np.isfinite(hourly_mm),hourly_mm,0.0),axis=0)
  raw_frames=cumulative_mm[:,idx]*MM_TO_IN
  corrected_frames=raw_frames*BIAS_FACTOR
- ratio_periods,_ratio_meta=load_ratio_fields(lat[idx],lon[idx])
+ slr_grid,slr_stations,slr_nearest_fallback,slr_median,slr_mean=load_cocorahs_slr(lat[idx],lon[idx],tr)
  snow_hourly=np.zeros_like(hourly_mm[:,idx],dtype=np.float32)
- ratio_frames=np.zeros_like(snow_hourly,dtype=np.float32)
+ ratio_frames=np.broadcast_to(slr_grid,(hourly_mm.shape[0],len(idx))).copy().astype(np.float32)
  for hour in range(hourly_mm.shape[0]):
-  if hour < 13:
-   continue
-  period=min((hour-13)//24,2)
-  ratio_frames[hour]=ratio_periods[period]
-  snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*ratio_periods[period],0.0)
+  snow_hourly[hour]=np.where(np.isfinite(hourly_mm[hour,idx]),hourly_mm[hour,idx]*MM_TO_IN*BIAS_FACTOR*slr_grid,0.0)
  snow_frames=np.cumsum(snow_hourly,axis=0)
  snow_peak=float(np.nanmax(snow_frames))
  peak=float(np.nanmax(corrected_frames))
@@ -187,9 +196,9 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "snow_frames_in":[[round(float(v),3) for v in row] for row in snow_frames],
   "ratio_frames":[[round(float(v),1) for v in row] for row in ratio_frames],
-  "snow_max_in":round(snow_peak,3),"snow_ratio_periods":[{"start":"2026-12-28T12:00:00Z","end":"2026-12-29T12:00:00Z"},{"start":"2026-12-29T12:00:00Z","end":"2026-12-30T12:00:00Z"},{"start":"2026-12-30T12:00:00Z","end":"2026-12-31T12:00:00Z"}],
-  "snowfall_method":"Experimental image-derived spatial snow ratio × bias-corrected hourly liquid QPE; first 13 frames forced to zero.",
-  "snow_ratio_georeference":"Approximate linear lon/lat extent; not GIS georeferenced. Validate visually before operational use.",
+  "snow_max_in":round(snow_peak,3),"snow_ratio_method":"Quality-controlled CoCoRaHS event snowfall divided by snowfall SWE; inverse-distance weighted from up to 8 stations within 75 km, then nearest-station fallback at outer grid cells.",
+  "snow_ratio_station_count":len(slr_stations),"snow_ratio_station_slr_median":round(slr_median,2),"snow_ratio_station_slr_mean":round(slr_mean,2),"snow_ratio_nearest_fallback_cells":slr_nearest_fallback,
+  "snowfall_method":"Quality-controlled event-wide CoCoRaHS SLR grid × bias-corrected hourly MRMS liquid QPE; one constant spatial SLR field applied to all 72 hours.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
   "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
