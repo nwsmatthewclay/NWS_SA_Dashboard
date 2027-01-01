@@ -187,6 +187,9 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  for name,clat,clon in CITIES[key]:
   ux,uy=tr.transform(clon,clat); _,nearest=tree.query([ux,uy])
   cityrows.append({"name":name,"lat":clat,"lon":clon,"x_km":round((ux-cx)/1000,3),"y_km":round((uy-cy)/1000,3),"cell_index":int(nearest)})
+ map_bounds=(float(np.min(lon[idx])),float(np.max(lon[idx])),float(np.min(lat[idx])),float(np.max(lat[idx])))
+ tiles=basemap_tiles(map_bounds,key,tr,cx,cy)
+ boundary_lines=projected_boundary_lines(boundaries,tr,cx,cy)
  out={"perspective":key,"perspective_title":"Vermont" if key=="vt" else ("Northern New York" if key=="ny" else "Vermont + Northern New York"),
   "counties":14 if key=="vt" else (4 if key=="ny" else 18),"product":"MRMS MultiSensor QPE 01H Pass2","projection":"EPSG:26918",
   "times":d["valid_times"].astype(str).tolist(),"x_km":np.round(xx,3).tolist(),"y_km":np.round(yy,3).tolist(),
@@ -208,7 +211,7 @@ def build(d,mask,key,outdir,max_cells,boundaries):
   "snowfall_method":"Hourly MRMS liquid QPE × 0.80 bias factor × matching daily NWS observed station-SLR grid × spatial two-event storm-total bias correction; correction is held spatially constant across all three daily SLR fields to preserve temporal progression.",
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
-  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
+  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key in ("ny","combined") else 0,"basemap_tiles":tiles,"basemap_lines":boundary_lines,"map_bounds":{"west":map_bounds[0],"east":map_bounds[1],"south":map_bounds[2],"north":map_bounds[3]},"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
