@@ -89,6 +89,35 @@ jobs:
             --boundary-cache mrms_3d_case/boundary_cache \
             --max-cells 18000
 
+      - name: Validate separate VT and NY browser payloads
+        run: |
+          python - <<'PY'
+          import gzip, json
+          from pathlib import Path
+
+          root = Path("mrms-3d/data")
+          expected = {
+              "vt_qpe_visualization.json.gz": ("Vermont", 14),
+              "ny_qpe_visualization.json.gz": ("Northern New York", 4),
+          }
+          for filename, (title, counties) in expected.items():
+              path = root / filename
+              assert path.is_file() and path.stat().st_size > 1000, f"Missing or empty payload: {path}"
+              with gzip.open(path, "rt", encoding="utf-8") as stream:
+                  payload = json.load(stream)
+              assert payload["perspective_title"] == title, (filename, payload.get("perspective_title"))
+              assert payload["counties"] == counties, (filename, payload.get("counties"))
+              assert payload["display_units"] == "inches", filename
+              assert len(payload["times"]) == 72, (filename, len(payload["times"]))
+              assert len(payload["frames_in"]) == 72, (filename, len(payload["frames_in"]))
+              n = len(payload["x_km"])
+              assert n > 0 and len(payload["y_km"]) == n, filename
+              assert all(len(row) == n for row in payload["frames_in"]), filename
+              assert len(payload["cities"]) > 0, filename
+              assert all(0 <= city["cell_index"] < n for city in payload["cities"]), filename
+              print(f"Validated {filename}: {counties} counties, {n} display cells, {len(payload['cities'])} cities.")
+          PY
+
       # Preserve the complete scientific source data even if publishing the
       # Pages payload encounters a transient Git synchronization problem.
       - name: Upload raw GRIB2 and processed case data
