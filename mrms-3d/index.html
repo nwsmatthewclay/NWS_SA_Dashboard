@@ -33,7 +33,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}</script>
 </head>
 <body>
-<header><div><h1>MRMS 3D QPE Explorer</h1><div class="sub">MultiSensor QPE Pass 2 · 1-hour precipitation · Vermont & northern New York</div></div><div class="pill">72-HOUR CASE STUDY</div></header>
+<header><div><h1>MRMS 3D QPE Explorer</h1><div class="sub" id="subtitle">MultiSensor QPE Pass 2 · 1-hour precipitation</div></div><div style="display:flex;align-items:center;gap:10px"><label for="perspective" style="margin:0">Perspective</label><select id="perspective" style="background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="vt">Vermont · 14 counties</option><option value="ny">Northern NY · 4 counties</option></select><div class="pill">72-HOUR CASE STUDY</div></div></header>
 <main>
 <section class="viewer"><div id="scene"></div><div class="overlay"><strong id="validTime">Waiting for case data…</strong><div id="frameLabel">Cumulative precipitation</div></div><div class="hint">Drag to rotate · Scroll to zoom · Right-drag to pan</div><div id="error"><b>Waiting for processed MRMS data</b>Place <code>qpe_visualization.json.gz</code> in this page's <code>data/</code> folder after the processing workflow completes.</div></section>
 <section class="map-wrap"><div class="map-head">GEOGRAPHIC REFERENCE · CITY QPE NEAREST GRID CELL</div><div id="map"></div><div id="cityReadouts" class="city-readouts"></div></section>
@@ -63,19 +63,19 @@ scene.add(new THREE.HemisphereLight(0xb9dcf5,0x182535,2));
 const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180);scene.add(key);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
-let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,leafletMap=null,cityMarkers=[];
+let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,leafletMap=null,cityMarkers=[],currentPerspective="vt";
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
 function initMap(){
  if(typeof L==="undefined")throw new Error("Leaflet map library did not load.");
- leafletMap=L.map("map",{preferCanvas:true}).setView([44.2,-73.6],7);
+ leafletMap=L.map("map",{preferCanvas:true});
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(leafletMap);
  payload.cities.forEach((city)=>{
    const marker=L.marker([city.lat,city.lon],{icon:L.divIcon({className:"",html:'<span class="city-tag">'+city.name+'</span>',iconSize:null,iconAnchor:[0,8]})}).addTo(leafletMap);
    marker.bindPopup("");
    cityMarkers.push({marker,city});
  });
- setTimeout(()=>leafletMap.invalidateSize(),250);
+ leafletMap.fitBounds(L.latLngBounds(payload.cities.map(c=>[c.lat,c.lon])).pad(0.22));setTimeout(()=>leafletMap.invalidateSize(),250);
 }
 function updateCityReadouts(i){
  const vals=payload.frames_in[i]||[];
@@ -110,11 +110,11 @@ async function loadData(){
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
  mesh.position.set(-cx,-cy,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
- $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;initMap();
+ $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initMap();
  $("legendMax").textContent=Number(payload.max_in).toFixed(2)+" in";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
 }
-$("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
+$("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});\n$("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
