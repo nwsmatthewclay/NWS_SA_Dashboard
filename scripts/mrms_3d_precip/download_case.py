@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Download and subset 72-hourly MRMS MultiSensor QPE 01H Pass2 GRIB2 data.
+
+The end time is exclusive. Example:
+  python scripts/mrms_3d_precip/download_case.py \
+    --start 2026-12-28T00:00:00Z --end 2026-12-31T00:00:00Z
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import logging
+import shutil
+import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Iterable
+
+import geopandas as gpd
+import numpy as np
+import requests
+import shapely
+import xarray as xr
+
+PRODUCT = "MultiSensor_QPE_01H_Pass2"
+ARCHIVE_ROOT = "https://mtarchive.geol.iastate.edu"
+COUNTIES = {
+    "50": {
+        "Addison", "Bennington", "Caledonia", "Chittenden", "Essex",
+        "Franklin", "Grand Isle", "Lamoille", "Orange", "Orleans",
+        "Rutland", "Washington", "Windham", "Windsor",
+    },
+    "36": {"Clinton", "Essex", "Franklin", "St. Lawrence"},
+}
+LOG = logging.getLogger("mrms_case")
+
+
+def parse_utc(value: str) -> datetime:
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError(f"Timestamp must include timezone: {value}")
+    return dt.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+
+
+def hourly_times(start: datetime, end: datetime) -> list[datetime]:
+    if end <= start:
+        raise ValueError("End time must be after start time.")
+    seconds = (end - start).total_seconds()
+    if seconds % 3600:
+        raise ValueError("Start/end must define an exact whole-hour interval.")
+    return [start + timedelta(hours=i) for i in range(int(seconds // 3600))]
+
+
+def archive_url(valid_time: datetime) -> str:
+    stamp = valid_time.strftime("%Y%m%d-%H0000")
+    day = valid_time.strftime("%Y/%m/%d")
+    filename = f"MRMS_{PRODUCT}_00.00_{stamp}.grib2.gz"
+    return f"{ARCHIVE_ROOT}/{day}/mrms/ncep/{PRODUCT}/{filename}"
+
+
+def download_file(session: requests.Session, valid_time: datetime, target: Path) -> dict:
+    url = archive_url(valid_time)
+    if target.exists() and target.stat().st_size > 0:
+        return {"valid_time": valid_time.isoformat(), "file": target.name,
+                "url": url, "status": "cached", "bytes": target.stat().st_size}
+    last_error = None
+    for attempt in range(1, 5):
+        try:
+            response = session.get(url, timeout=(20, 120))
+            if response.status_code == 404:
+                raise FileNotFoundError(f"Archive file not found: {url}")
+            response.raise_for_status()
+            target.write_bytes(response.content)
+            if target.stat().st_size < 100:
+                target.unlink(missing_ok=True)
+                raise IOError("Downloaded file is unexpectedly small.")
+            return {"valid_time": valid_time.isoformat(), "file": target.name,
+                    "url": url, "status": "downloaded", "bytes": target.stat().st_size}
+        except FileNotFoundError:
+            raise
+        except Exception as exc:
+            last_error = exc
+            if attempt < 4:
+                time.sleep(attempt * 3)
+    raise RuntimeError(f"Failed to download {url}: {last_error}")
+
+
+def county_mask(lat: np.ndarray, lon: np.ndarray, work: Path) -> tuple[np.ndarray, list[str]]:
+    """Build an exact county polygon mask for all VT counties + four northern NY counties."""
+    work.mkdir(parents=True, exist_ok=True)
+    shapes = []
+    selected_names: list[str] = []
+    session = requests.Session()
+    session.headers.update({"User-Agent": "NWS-BTV-MRMS-Case-Review/1.0"})
+    for statefp in COUNTIES:
+        zip_path = work / f"tl_2024_{statefp}_county.zip"
+        if not zip_path.exists():
+            url = f"https://www2.census.gov/geo/tiger/TIGER2024/COUNTY/{zip_path.name}"
+            response = session.get(url, timeout=120)
+            response.raise_for_status()
+            zip_path.write_bytes(response.content)
+        extract_dir = work / f"tiger_{statefp}"
+        shp = list(extract_dir.rglob("*.shp")) if extract_dir.exists() else []
+        if not shp:
+            extract_dir.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(zip_path) as archive:
+                archive.extractall(extract_dir)
+            shp = list(extract_dir.rglob("*.shp"))
+        if not shp:
+            raise RuntimeError(f"No county shapefile found in {zip_path}")
+        frame = gpd.read_file(shp[0])
+        chosen = frame[(frame["STATEFP"] == statefp) & frame["NAME"].isin(COUNTIES[statefp])]
+        expected = COUNTIES[statefp]
+        found = set(chosen["NAME"].tolist())
+        if found != expected:
+            raise RuntimeError(f"County boundary mismatch for state {statefp}: missing {sorted(expected-found)}")
+        shapes.extend(chosen.geometry.tolist())
+        selected_names.extend(f"{statefp}:{name}" for name in sorted(found))
+
+    # MRMS longitude coordinates can be represented in either -180..180 or 0..360.
+    lon_norm = np.where(lon > 180.0, lon - 360.0, lon)
+    union = shapely.union_all(shapes)
+    mask = shapely.intersects_xy(union, lon_norm, lat)
+    return np.asarray(mask, dtype=bool), selected_names
+
+
+def decode_grib(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, str, str]:
+    """Return 2-D QPE, latitude, longitude, units and GRIB variable name."""
+    # GRIB files are kept gzip-compressed in raw/. Decode to a temporary GRIB2 file.
+    temp = path.with_suffix("")
+    with gzip.open(path, "rb") as src, temp.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    try:
+        with xr.open_dataset(temp, engine="cfgrib",
+                             backend_kwargs={"indexpath": "", "errors": "raise"}) as ds:
+            data_vars = list(ds.data_vars)
+            if not data_vars:
+                raise RuntimeError(f"No data variables found in {path.name}")
+            variable = data_vars[0]
+            da = ds[variable].squeeze(drop=True)
+            values = np.asarray(da.values, dtype=np.float32)
+            lat = np.asarray(ds["latitude"].values, dtype=np.float32)
+            lon = np.asarray(ds["longitude"].values, dtype=np.float32)
+            units = str(da.attrs.get("units", "unknown"))
+            if values.ndim != 2 or lat.shape != values.shape or lon.shape != values.shape:
+                raise RuntimeError(
+                    f"Unexpected GRIB grid shapes: values={values.shape}, lat={lat.shape}, lon={lon.shape}"
+                )
+            return values, lat, lon, units, variable
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default="2026-12-28T00:00:00Z")
+    parser.add_argument("--end", default="2026-12-31T00:00:00Z",
+                        help="Exclusive end time; 00Z on Dec 31 closes the Dec 28-30 72-hour period.")
+    parser.add_argument("--output", default="mrms_3d_case")
+    args = parser.parse_args()
+
+    start, end = parse_utc(args.start), parse_utc(args.end)
+    times = hourly_times(start, end)
+    if len(times) != 72:
+        LOG.warning("Requested %d hourly files (not 72).", len(times))
+
+    root = Path(args.output)
+    raw_dir = root / "raw_grib2"
+    processed_dir = root / "processed"
+    work_dir = root / "boundary_cache"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": "NWS-BTV-MRMS-Case-Review/1.0"})
+    downloads = []
+    for index, valid_time in enumerate(times, start=1):
+        stamp = valid_time.strftime("%Y%m%d-%H0000")
+        target = raw_dir / f"MRMS_{PRODUCT}_00.00_{stamp}.grib2.gz"
+        result = download_file(session, valid_time, target)
+        downloads.append(result)
+        LOG.info("[%d/%d] %s (%s, %s bytes)", index, len(times), stamp,
+                 result["status"], result["bytes"])
+
+    qpe_fields = []
+    mask = None
+    reference_lat = reference_lon = None
+    units_seen, variables_seen = set(), set()
+    for index, (valid_time, record) in enumerate(zip(times, downloads), start=1):
+        path = raw_dir / record["file"]
+        values, lat, lon, units, variable = decode_grib(path)
+        if mask is None:
+            mask, selected_counties = county_mask(lat, lon, work_dir)
+            reference_lat = lat[mask].astype(np.float32)
+            reference_lon = lon[mask].astype(np.float32)
+            if reference_lat.size == 0:
+                raise RuntimeError("County mask selected zero MRMS grid cells.")
+            LOG.info("Selected %d MRMS grid cells across %d counties.",
+                     reference_lat.size, len(selected_counties))
+        else:
+            if values.shape != mask.shape or not np.allclose(lat[mask], reference_lat, atol=1e-4) or not np.allclose(lon[mask], reference_lon, atol=1e-4):
+                raise RuntimeError(f"MRMS grid changed unexpectedly at {valid_time.isoformat()}")
+
+        # MRMS missing/no-coverage sentinels are negative. Preserve them as NaN,
+        # rather than interpreting them as zero rainfall.
+        selected = values[mask].astype(np.float32)
+        selected[selected < 0] = np.nan
+        qpe_fields.append(selected)
+        units_seen.add(units)
+        variables_seen.add(variable)
+        LOG.info("[%d/%d] Decoded %s; valid bins=%d",
+                 index, len(times), valid_time.isoformat(), int(np.isfinite(selected).sum()))
+
+    hourly = np.stack(qpe_fields, axis=0).astype(np.float32)
+    valid_count = np.isfinite(hourly).sum(axis=0).astype(np.uint8)
+    total_mm = np.nansum(hourly, axis=0).astype(np.float32)
+    total_mm[valid_count == 0] = np.nan
+
+    np.savez_compressed(
+        processed_dir / "mrms_qpe_1h_pass2_vt_northern_ny_72h.npz",
+        valid_times=np.array([t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in times]),
+        latitude=reference_lat,
+        longitude=reference_lon,
+        hourly_qpe_mm=hourly,
+        accumulated_qpe_mm=total_mm,
+        valid_hour_count=valid_count,
+    )
+    metadata = {
+        "product": PRODUCT,
+        "description": "Hourly MRMS MultiSensor QPE Pass 2, subset to all Vermont counties and four northern New York counties.",
+        "start_utc_inclusive": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "end_utc_exclusive": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "hours_requested": len(times),
+        "hours_downloaded": len(downloads),
+        "grid_cells_retained": int(reference_lat.size),
+        "counties": selected_counties,
+        "grib_variables": sorted(variables_seen),
+        "grib_units": sorted(units_seen),
+        "accumulation": "sum of hourly nonnegative QPE values; missing/no-coverage values remain NaN and are not treated as zero",
+        "download_records": downloads,
+    }
+    (processed_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
+    LOG.info("Completed: %d hours, %d cells; output=%s",
+             len(times), reference_lat.size, processed_dir)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    main()
