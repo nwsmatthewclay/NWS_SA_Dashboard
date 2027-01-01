@@ -15,7 +15,7 @@ MM_TO_IN=1/25.4
 BIAS_FACTOR=0.80
 # Known MRMS wind-farm contamination near Altona, Clinton County, NY.
 ALTONA_WIND_CENTER=(44.8216,-73.6509)
-ALTONA_MASK_RADIUS_KM=3.0
+ALTONA_MASK_RADIUS_KM=5.0
 ALTONA_OUTLIER_MIN_MM=5.0
 ALTONA_OUTLIER_MAD_FACTOR=4.0
 VT_COUNTIES={"Addison","Bennington","Caledonia","Chittenden","Essex","Franklin","Grand Isle","Lamoille","Orange","Orleans","Rutland","Washington","Windham","Windsor"}
@@ -97,42 +97,26 @@ def projected_boundary_lines(geometries,transformer,cx,cy):
    lines.append([[round((float(x)-cx)/1000,4),round((float(y)-cy)/1000,4)] for x,y in zip(xs,ys)])
  return lines
 
-def clean_altona_wind_artifact(lat,lon,cumulative_mm,transformer):
- """Replace only strong local high outliers near Altona with IDW estimates."""
- lat=np.asarray(lat,dtype=float);lon=np.asarray(lon,dtype=float)
- lon=np.where(lon>180,lon-360,lon)
- x,y=transformer.transform(lon,lat)
- xy=np.column_stack([x,y])
+def clean_altona_wind_artifact(lat,lon,hourly_mm,transformer):
+ """Replace every hourly grid cell in the Altona footprint using IDW interpolation."""
+ lat=np.asarray(lat,dtype=float);lon=np.where(np.asarray(lon,dtype=float)>180,np.asarray(lon,dtype=float)-360,np.asarray(lon,dtype=float))
+ x,y=transformer.transform(lon,lat);xy=np.column_stack([x,y])
  center_lat,center_lon=ALTONA_WIND_CENTER
  center_x,center_y=transformer.transform(center_lon,center_lat)
  tree=cKDTree(xy)
- region=tree.query_ball_point([center_x,center_y],ALTONA_MASK_RADIUS_KM*1000)
- if not region:return cumulative_mm,0
- region=np.asarray(region,dtype=int)
+ region=np.asarray(tree.query_ball_point([center_x,center_y],ALTONA_MASK_RADIUS_KM*1000),dtype=int)
+ if region.size==0:return np.asarray(hourly_mm,dtype=np.float32),0
  outside=np.ones(len(xy),dtype=bool);outside[region]=False
- outside_idx=np.flatnonzero(outside)
- outside_tree=cKDTree(xy[outside_idx])
- cleaned=np.asarray(cumulative_mm,dtype=np.float32).copy()
- replacements=0
- for frame in range(cleaned.shape[0]):
-  original=cleaned[frame]
-  for cell in region:
-   value=original[cell]
-   if not np.isfinite(value):continue
-   distances,neighbors=outside_tree.query(xy[cell],k=min(16,len(outside_idx)))
-   neighbors=outside_idx[np.atleast_1d(neighbors)]
-   distances=np.atleast_1d(distances)
-   vals=original[neighbors]
-   good=np.isfinite(vals)
-   vals=vals[good];distances=distances[good]
+ outside_idx=np.flatnonzero(outside);outside_tree=cKDTree(xy[outside_idx])
+ cleaned=np.asarray(hourly_mm,dtype=np.float32).copy();replacements=0
+ for cell in region:
+  distances,neighbors=outside_tree.query(xy[cell],k=min(24,len(outside_idx)))
+  neighbors=outside_idx[np.atleast_1d(neighbors)];distances=np.atleast_1d(distances)
+  for hour in range(cleaned.shape[0]):
+   vals=cleaned[hour,neighbors];good=np.isfinite(vals);vals=vals[good];dd=distances[good]
    if len(vals)<6:continue
-   median=float(np.median(vals))
-   mad=float(np.median(np.abs(vals-median)))
-   threshold=median+max(ALTONA_OUTLIER_MIN_MM,ALTONA_OUTLIER_MAD_FACTOR*1.4826*mad)
-   if value<=threshold:continue
-   weights=1.0/np.maximum(distances,100.0)**2
-   cleaned[frame,cell]=float(np.sum(vals*weights)/np.sum(weights))
-   replacements+=1
+   weights=1.0/np.maximum(dd,100.0)**2
+   cleaned[hour,cell]=float(np.sum(vals*weights)/np.sum(weights));replacements+=1
  return cleaned,replacements
 
 def build(d,mask,key,outdir,max_cells,boundaries):
@@ -145,10 +129,11 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  xx=np.asarray(x-cx,dtype=np.float32)/1000; yy=np.asarray(y-cy,dtype=np.float32)/1000
  probe=np.column_stack([xx,yy]); probe=probe[np.linspace(0,len(probe)-1,min(5000,len(probe)),dtype=int)]
  dist,_=cKDTree(probe).query(probe,k=2); spacing=float(np.median(dist[:,1]))
- cumulative_mm=d["cumulative_qpe_mm_by_hour"].astype(np.float32)
+ hourly_mm=d["hourly_qpe_mm"].astype(np.float32)
  altona_replacements=0
- if key=="ny":
-  cumulative_mm,altona_replacements=clean_altona_wind_artifact(lat,lon,cumulative_mm,tr)
+ if key in ("ny","combined"):
+  hourly_mm,altona_replacements=clean_altona_wind_artifact(lat,lon,hourly_mm,tr)
+ cumulative_mm=np.cumsum(np.where(np.isfinite(hourly_mm),hourly_mm,0.0),axis=0)
  raw_frames=cumulative_mm[:,idx]*MM_TO_IN
  corrected_frames=raw_frames*BIAS_FACTOR
  peak=float(np.nanmax(corrected_frames))
@@ -157,14 +142,14 @@ def build(d,mask,key,outdir,max_cells,boundaries):
  for name,clat,clon in CITIES[key]:
   ux,uy=tr.transform(clon,clat); _,nearest=tree.query([ux,uy])
   cityrows.append({"name":name,"lat":clat,"lon":clon,"x_km":round((ux-cx)/1000,3),"y_km":round((uy-cy)/1000,3),"cell_index":int(nearest)})
- out={"perspective":key,"perspective_title":"Vermont" if key=="vt" else "Northern New York",
-  "counties":14 if key=="vt" else 4,"product":"MRMS MultiSensor QPE 01H Pass2","projection":"EPSG:26918",
+ out={"perspective":key,"perspective_title":"Vermont" if key=="vt" else ("Northern New York" if key=="ny" else "Vermont + Northern New York"),
+  "counties":14 if key=="vt" else (4 if key=="ny" else 18),"product":"MRMS MultiSensor QPE 01H Pass2","projection":"EPSG:26918",
   "times":d["valid_times"].astype(str).tolist(),"x_km":np.round(xx,3).tolist(),"y_km":np.round(yy,3).tolist(),
   "frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in corrected_frames],
   "raw_frames_in":[[None if not np.isfinite(v) else round(float(v),3) for v in row] for row in raw_frames],
   "bias_correction_factor":BIAS_FACTOR,"bias_correction_percent":20,
   "raw_max_in":round(raw_peak,3),"max_in":round(peak,3),"peak_in":round(peak,3),"grid_spacing_km":round(spacing,3),"hex_radius_km":round(spacing*.57,3),
-  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key=="ny" else 0,"basemap_tiles":[],"basemap_lines":projected_boundary_lines(boundaries,tr,cx,cy),"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
+  "source_grid_cells":int(len(sel)),"display_grid_cells":int(len(idx)),"altona_windfarm_cells_interpolated":int(altona_replacements),"altona_windfarm_mask_radius_km":ALTONA_MASK_RADIUS_KM if key=="ny" else 0,"basemap_tiles":[],"basemap_lines":[],"map_bounds":{"west":float(np.min(lon[idx])),"east":float(np.max(lon[idx])),"south":float(np.min(lat[idx])),"north":float(np.max(lat[idx]))},"cities":cityrows,
   "display_units":"inches","frame_semantics":"cumulative running sum after each hourly MRMS QPE field"}
  target=outdir/f"{key}_qpe_visualization.json.gz"
  with target.open("wb") as f:
