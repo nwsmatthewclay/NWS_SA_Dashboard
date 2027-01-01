@@ -179,9 +179,11 @@ $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.rou
 
 function exportCanvas(i){
  renderFrame(i);controls.update();renderer.render(scene,camera);labelRenderer.render(scene,camera);
- const src=renderer.domElement,w=src.width,h=src.height,scale=1;
+ const src=renderer.domElement,scale=Math.min(1,1280/src.width),w=Math.round(src.width*scale),h=Math.round(src.height*scale);
  const c=document.createElement("canvas");c.width=w;c.height=h;const ctx=c.getContext("2d");
- ctx.drawImage(src,0,0);
+ ctx.drawImage(src,0,0,w,h);
+ // Recreate city callouts in the export canvas; CSS2D labels are not part of WebGL capture.
+ cityLabels.forEach(({label,city})=>{const p=label.position.clone().project(camera);if(p.z< -1||p.z>1)return;const x=(p.x+1)*.5*w,y=(-p.y+1)*.5*h;const v=(selectedFrames()[i]||[])[city.cell_index];const value=(v===null||v===undefined)?"—":Number(v).toFixed(1)+" "+displayUnit();const name=city.name;ctx.font="bold "+Math.max(11,Math.round(h*.016))+"px Arial";const tw=Math.max(ctx.measureText(name).width,ctx.measureText(value).width)+16,th=Math.max(34,Math.round(h*.052));ctx.fillStyle="rgba(5,16,27,.94)";ctx.strokeStyle="#8bd0ff";ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(x-tw/2,y-th,tw,th,6);ctx.fill();ctx.stroke();ctx.fillStyle="#fff";ctx.textAlign="center";ctx.fillText(name,x,y-th*.57);ctx.fillStyle="#bfe6ff";ctx.font="600 "+Math.max(10,Math.round(h*.013))+"px Arial";ctx.fillText(value,x,y-th*.2);});
  const bar=Math.round(h*.095),foot=Math.round(h*.105);
  ctx.fillStyle="#09213d";ctx.fillRect(0,0,w,bar);ctx.fillStyle="#ffffff";ctx.font="700 "+Math.round(bar*.48)+"px Arial";ctx.textAlign="center";
  const title=$("exportTitle").value.trim()||"MRMS 3-D Precipitation Analysis";ctx.fillText(title,w/2,bar*.66);
@@ -201,7 +203,8 @@ $("exportGif").addEventListener("click",async()=>{
  if(!payload||typeof GIF==="undefined"){$("exportStatus").textContent="GIF encoder unavailable; reload the page and try again.";return;}
  let range;try{range=exportRange();}catch(e){$("exportStatus").textContent=e.message;return;}
  const btn=$("exportGif");btn.disabled=true;$("exportPng").disabled=true;
- const gif=new GIF({workers:2,quality:10,workerScript:"https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.worker.js",width:renderer.domElement.width,height:renderer.domElement.height});
+ const exportScale=Math.min(1,1280/renderer.domElement.width);const gifWidth=Math.round(renderer.domElement.width*exportScale),gifHeight=Math.round(renderer.domElement.height*exportScale);
+ const gif=new GIF({workers:2,quality:10,workerScript:"https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.worker.js",width:gifWidth,height:gifHeight});
  const delay=Number($("exportSpeed").value)||650;const oldFrame=frame;const wasPlaying=playing;if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}
  try{
   for(let i=range.start;i<=range.end;i++){const c=exportCanvas(i);gif.addFrame(c,{copy:true,delay});$("exportStatus").textContent="Rendering frame "+(i-range.start+1)+" of "+(range.end-range.start+1)+"…";await new Promise(r=>setTimeout(r,0));}
