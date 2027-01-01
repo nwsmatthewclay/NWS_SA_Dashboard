@@ -71,13 +71,32 @@ const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.P
 let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,cityLabels=[],baseMapMesh=null,currentPerspective="vt";
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
-function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
-function selectedMax(){return $("qpeMode").value==="raw"?(payload.raw_max_in||payload.max_in):payload.max_in}
+function selectedFrames(){
+ const mode=$("qpeMode").value;
+ if(mode==="raw")return payload.raw_frames_in||payload.frames_in;
+ if(mode==="snow")return payload.snow_frames_in||payload.frames_in;
+ if(mode==="ratio")return payload.ratio_frames||payload.frames_in;
+ return payload.frames_in;
+}
+function selectedMax(){
+ const mode=$("qpeMode").value;
+ if(mode==="raw")return payload.raw_max_in||payload.max_in;
+ if(mode==="snow")return payload.snow_max_in||payload.max_in;
+ if(mode==="ratio")return 40;
+ return payload.max_in;
+}
+function displayUnit(){return $("qpeMode").value==="ratio"?":1":"in"}
+function displayLabel(i){
+ const mode=$("qpeMode").value;
+ if(mode==="snow")return "Cumulative experimental snowfall · Hour "+(i+1);
+ if(mode==="ratio")return "Observed snow-to-liquid ratio · Hour "+(i+1);
+ return "Cumulative liquid QPE · Hour "+(i+1)+" (hours 1–"+(i+1)+")";
+}
 async function addBaseMap(){ /* County boundaries intentionally omitted. */ }
 function initCityLabels(){
  cityLabels=[];
  payload.cities.forEach(city=>{
-  const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— in</small>";
+  const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— "+displayUnit()+"</small>";
   const label=new CSS2DObject(el);label.position.set(city.x_km+4,city.y_km+4,40);scene.add(label);
   const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(city.x_km,city.y_km,.25),new THREE.Vector3(city.x_km+4,city.y_km+4,38)]);
   const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xd5efff,transparent:true,opacity:.95,depthTest:false}));line.renderOrder=10;scene.add(line);
