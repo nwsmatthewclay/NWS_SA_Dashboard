@@ -50,9 +50,9 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show the selected liquid, snowfall, or ratio field. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
-<div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2.</div>
+<div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2. Snow ratios digitized from NWS Burlington 24-hour observed-ratio map images; approximate, not GIS-georeferenced.</div>
 </aside>
-<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values.</footer>
+<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values. Snowfall and ratio layers are image-derived estimates with approximate geographic alignment; do not use as operational observations.</footer>
 </main>
 <script type="module">
 import * as THREE from "three";
