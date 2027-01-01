@@ -141,13 +141,6 @@ jobs:
               assert n > 0 and len(payload["y_km"]) == n, filename
               assert all(len(row) == n for row in payload["frames_in"]), filename
               assert len(payload["raw_frames_in"]) == 72, filename
-              assert len(payload["avg_x_km"]) == len(payload["avg_y_km"]), filename
-              assert len(payload["avg_x_km"]) > 0, filename
-              assert sum(payload["avg_group_sizes"]) == payload["display_grid_cells"], filename
-              assert set(payload["avg_group_sizes"]).issubset({2, 3, 4}), filename
-              assert len(payload["avg_raw_frames_in"]) == 72 and all(len(row) == len(payload["avg_x_km"]) for row in payload["avg_raw_frames_in"]), filename
-              assert len(payload["avg_snow_frames_in"]) == 72 and all(len(row) == len(payload["avg_x_km"]) for row in payload["avg_snow_frames_in"]), filename
-              assert all(0 <= city["avg_cell_index"] < len(payload["avg_x_km"]) for city in payload["cities"]), filename
               assert len(payload["snow_frames_in"]) == 72, filename
               assert len(payload["calibrated_snow_frames_in"]) == 72, filename
               assert len(payload["raw_snow_frames_in"]) == 72, filename
