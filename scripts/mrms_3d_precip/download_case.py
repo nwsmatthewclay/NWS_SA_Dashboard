@@ -11,12 +11,14 @@ import argparse
 import gzip
 import json
 import logging
+import re
 import shutil
 import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import urljoin
 
 import geopandas as gpd
 import numpy as np
@@ -53,15 +55,40 @@ def hourly_times(start: datetime, end: datetime) -> list[datetime]:
     return [start + timedelta(hours=i) for i in range(int(seconds // 3600))]
 
 
-def archive_url(valid_time: datetime) -> str:
-    stamp = valid_time.strftime("%Y%m%d-%H0000")
+def archive_directory(valid_time: datetime) -> str:
     day = valid_time.strftime("%Y/%m/%d")
-    filename = f"MRMS_{PRODUCT}_00.00_{stamp}.grib2.gz"
-    return f"{ARCHIVE_ROOT}/{day}/mrms/ncep/{PRODUCT}/{filename}"
+    return f"{ARCHIVE_ROOT}/{day}/mrms/ncep/{PRODUCT}/"
 
 
-def download_file(session: requests.Session, valid_time: datetime, target: Path) -> dict:
-    url = archive_url(valid_time)
+def find_archive_file(session: requests.Session, valid_time: datetime) -> str:
+    """Resolve the archive's actual filename from its directory index."""
+    directory = archive_directory(valid_time)
+    response = session.get(directory, timeout=(20, 60))
+    response.raise_for_status()
+    stamp = valid_time.strftime("%Y%m%d-%H0000")
+    links = re.findall(r"href=[\"']([^\"'?#]+)", response.text, flags=re.IGNORECASE)
+    candidates = []
+    for link in links:
+        name = link.rsplit("/", 1)[-1]
+        lower = name.lower()
+        if PRODUCT.lower() in lower and stamp in name and (
+            lower.endswith(".grib2.gz") or lower.endswith(".grib2")
+            or lower.endswith(".grb2.gz") or lower.endswith(".grb2")
+        ):
+            candidates.append(urljoin(directory, link))
+    if not candidates:
+        product_files = [link.rsplit("/", 1)[-1] for link in links if PRODUCT.lower() in link.lower()]
+        raise FileNotFoundError(
+            f"No {PRODUCT} archive file for {stamp} in {directory}. "
+            f"Matching product entries seen: {product_files[:8]}"
+        )
+    candidates.sort(key=lambda url: (not url.lower().endswith(".gz"), url))
+    return candidates[0]
+
+
+def download_file(session: requests.Session, valid_time: datetime, raw_dir: Path) -> dict:
+    url = find_archive_file(session, valid_time)
+    target = raw_dir / url.rsplit("/", 1)[-1]
     if target.exists() and target.stat().st_size > 0:
         return {"valid_time": valid_time.isoformat(), "file": target.name,
                 "url": url, "status": "cached", "bytes": target.stat().st_size}
@@ -69,8 +96,6 @@ def download_file(session: requests.Session, valid_time: datetime, target: Path)
     for attempt in range(1, 5):
         try:
             response = session.get(url, timeout=(20, 120))
-            if response.status_code == 404:
-                raise FileNotFoundError(f"Archive file not found: {url}")
             response.raise_for_status()
             target.write_bytes(response.content)
             if target.stat().st_size < 100:
@@ -78,14 +103,11 @@ def download_file(session: requests.Session, valid_time: datetime, target: Path)
                 raise IOError("Downloaded file is unexpectedly small.")
             return {"valid_time": valid_time.isoformat(), "file": target.name,
                     "url": url, "status": "downloaded", "bytes": target.stat().st_size}
-        except FileNotFoundError:
-            raise
         except Exception as exc:
             last_error = exc
             if attempt < 4:
                 time.sleep(attempt * 3)
     raise RuntimeError(f"Failed to download {url}: {last_error}")
-
 
 def county_mask(lat: np.ndarray, lon: np.ndarray, work: Path) -> tuple[np.ndarray, list[str]]:
     """Build an exact county polygon mask for all VT counties + four northern NY counties."""
@@ -129,8 +151,11 @@ def county_mask(lat: np.ndarray, lon: np.ndarray, work: Path) -> tuple[np.ndarra
 def decode_grib(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, str, str]:
     """Return 2-D QPE, latitude, longitude, units and GRIB variable name."""
     # GRIB files are kept gzip-compressed in raw/. Decode to a temporary GRIB2 file.
-    temp = path.with_suffix("")
-    with gzip.open(path, "rb") as src, temp.open("wb") as dst:
+    temp = path.with_suffix("") if path.suffix == ".gz" else path.with_name(path.name + ".decode")
+    with path.open("rb") as probe:
+        is_gzip = probe.read(2) == b"\\x1f\\x8b"
+    opener = gzip.open if is_gzip else open
+    with opener(path, "rb") as src, temp.open("wb") as dst:
         shutil.copyfileobj(src, dst)
     try:
         with xr.open_dataset(temp, engine="cfgrib",
@@ -178,8 +203,7 @@ def main() -> None:
     downloads = []
     for index, valid_time in enumerate(times, start=1):
         stamp = valid_time.strftime("%Y%m%d-%H0000")
-        target = raw_dir / f"MRMS_{PRODUCT}_00.00_{stamp}.grib2.gz"
-        result = download_file(session, valid_time, target)
+        result = download_file(session, valid_time, raw_dir)
         downloads.append(result)
         LOG.info("[%d/%d] %s (%s, %s bytes)", index, len(times), stamp,
                  result["status"], result["bytes"])
