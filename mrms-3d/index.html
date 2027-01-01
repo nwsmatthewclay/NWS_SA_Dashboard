@@ -9,7 +9,7 @@
 header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 22px;border-bottom:1px solid #24394c;background:#091521}
 h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}.sub{font-size:12px;color:#91a9bd;margin-top:4px}
 .pill{font-size:11px;color:#9fd4ff;border:1px solid #31526c;border-radius:20px;padding:6px 10px}
-main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,.9fr) 270px;gap:14px}
+main{max-width:1800px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
 .viewer{min-height:650px;position:relative;border:1px solid #263d51;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#101f2c,#07111b)}
 #scene{position:absolute;inset:0}#scene canvas{display:block;width:100%;height:100%}
 .overlay{position:absolute;left:16px;top:14px;pointer-events:none;text-shadow:0 1px 5px #000}
@@ -36,7 +36,7 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <header><div><h1>MRMS 3D QPE Explorer</h1><div class="sub" id="subtitle">MultiSensor QPE Pass 2 · 1-hour precipitation</div></div><div style="display:flex;align-items:center;gap:10px"><label for="perspective" style="margin:0">Perspective</label><select id="perspective" style="background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="vt">Vermont · 14 counties</option><option value="ny">Northern NY · 4 counties</option></select><div class="pill">72-HOUR CASE STUDY</div></div></header>
 <main>
 <section class="viewer"><div id="scene"></div><div class="overlay"><strong id="validTime">Waiting for case data…</strong><div id="frameLabel">Cumulative precipitation</div></div><div class="hint">Drag to rotate · Scroll to zoom · Right-drag to pan</div><div id="error"><b>Waiting for processed MRMS data</b>Place <code>qpe_visualization.json.gz</code> in this page's <code>data/</code> folder after the processing workflow completes.</div></section>
-<section class="map-wrap"><div class="map-head">GEOGRAPHIC REFERENCE · CITY QPE NEAREST GRID CELL</div><div id="map"></div><div id="cityReadouts" class="city-readouts"></div></section>
+
 <aside class="panel">
 <h2 class="full">CASE DISPLAY</h2>
 <div class="metric"><span>Peak cumulative QPE in current frame</span><b id="maxValue">— in</b></div>
@@ -44,61 +44,59 @@ footer{grid-column:1/-1;color:#7891a6;font-size:11px;padding:2px 4px}
 <div class="full"><label for="frame"><span>Time step</span><span id="timeStep">—</span></label><input id="frame" type="range" min="0" max="71" value="0" disabled></div>
 <div class="controls full"><button id="play" disabled>▶ Play</button><button id="reset" disabled>↺ Reset</button></div>
 <div class="full"><label for="heightScale">Vertical exaggeration <span id="scaleValue">3.0×</span></label><input id="heightScale" type="range" min=".25" max="10" step=".25" value="3"></div>
+<div class="full"><label for="qpeMode">QPE display</label><select id="qpeMode" style="width:100%;background:#18344a;color:#e8f4fc;border:1px solid #31536d;border-radius:8px;padding:8px"><option value="corrected">Experimental bias-corrected · 20% reduction</option><option value="raw">Raw MRMS QPE · no adjustment</option></select></div>
 <div class="full"><label for="opacity">Column opacity <span id="opacityValue">95%</span></label><input id="opacity" type="range" min=".25" max="1" step=".05" value=".95"></div>
 <div class="full"><label>Precipitation amount</label><div class="legend"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#91a9bd;margin-top:5px"><span>0 in</span><span id="legendMax">— in</span></div></div>
 <div class="note full">Hexagonal prisms represent individual MRMS grid cells. Color and column height show cumulative QPE. Height is vertically exaggerated for visualization and is not physical storm depth.</div>
 <div class="note full">Data source: NOAA/NWS Multi-Radar Multi-Sensor (MRMS), MultiSensor QPE 01H Pass 2.</div>
 </aside>
-<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City values use the nearest retained MRMS grid cell. Base map © OpenStreetMap contributors.</footer>
+<footer>Prototype viewer · QPE values are converted from millimeters to inches for display. City callouts are positioned directly over their nearest MRMS grid cells. Experimental 20% reduction is available alongside unadjusted raw MRMS values.</footer>
 </main>
 <script type="module">
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {CSS2DRenderer,CSS2DObject} from "three/addons/renderers/CSS2DRenderer.js";
 const root=document.getElementById("scene"),error=document.getElementById("error");
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x081522);
 const camera=new THREE.PerspectiveCamera(42,1,.1,10000);camera.up.set(0,0,1);camera.position.set(0,-170,150);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;root.appendChild(renderer.domElement);
+const labelRenderer=new CSS2DRenderer();labelRenderer.setSize(root.clientWidth,root.clientHeight);labelRenderer.domElement.style.position="absolute";labelRenderer.domElement.style.inset="0";labelRenderer.domElement.style.pointerEvents="none";root.appendChild(labelRenderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,0,0);
 scene.add(new THREE.HemisphereLight(0xb9dcf5,0x182535,2));
 const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-80,-100,180);scene.add(key);
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({color:0x142638,roughness:1}));floor.position.z=-.5;scene.add(floor);
 const grid=new THREE.GridHelper(400,40,0x31506a,0x20384d);grid.rotation.x=Math.PI/2;grid.position.z=-.45;scene.add(grid);
-let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,leafletMap=null,cityMarkers=[],currentPerspective="vt";
+let payload=null,mesh=null,playing=false,timer=null,frame=0,material=null,cityLabels=[],currentPerspective="vt";
 const $=id=>document.getElementById(id);
 function colorFor(v,max){const t=Math.max(0,Math.min(1,v/Math.max(max,1)));const c=new THREE.Color();c.setHSL((1-t)*.66,.88,.51);return c}
-function initMap(){
- if(typeof L==="undefined")throw new Error("Leaflet map library did not load.");
- leafletMap=L.map("map",{preferCanvas:true});
- L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(leafletMap);
- payload.cities.forEach((city)=>{
-   const marker=L.marker([city.lat,city.lon],{icon:L.divIcon({className:"",html:'<span class="city-tag">'+city.name+'</span>',iconSize:null,iconAnchor:[0,8]})}).addTo(leafletMap);
-   marker.bindPopup("");
-   cityMarkers.push({marker,city});
+function selectedFrames(){return $("qpeMode").value==="raw"?(payload.raw_frames_in||payload.frames_in):payload.frames_in}
+function selectedMax(){return $("qpeMode").value==="raw"?(payload.raw_max_in||payload.max_in):payload.max_in}
+function initCityLabels(){
+ cityLabels=[];
+ payload.cities.forEach(city=>{
+  const el=document.createElement("div");el.className="city-label";el.innerHTML=city.name+"<small>— in</small>";
+  const label=new CSS2DObject(el);label.position.set(city.x_km,city.y_km,2.5);scene.add(label);
+  cityLabels.push({label,element:el,city});
  });
- leafletMap.fitBounds(L.latLngBounds(payload.cities.map(c=>[c.lat,c.lon])).pad(0.22));setTimeout(()=>leafletMap.invalidateSize(),250);
 }
 function updateCityReadouts(i){
- const vals=payload.frames_in[i]||[];
- const html=payload.cities.map(c=>{
-   const v=vals[c.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
-   return '<div class="city-readout"><span>'+c.name+'</span><b>'+value+'</b></div>';
- }).join("");
- $("cityReadouts").innerHTML=html;
- cityMarkers.forEach(({marker,city})=>{
-   const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
-   marker.setIcon(L.divIcon({className:"",html:"<span class=city-tag>"+city.name+"<br><small>"+value+"</small></span>",iconSize:null,iconAnchor:[0,8]}));
-   marker.setPopupContent("<b>"+city.name+"</b><br>Cumulative QPE: "+value+"<br>"+payload.times[i]);
+ const vals=selectedFrames()[i]||[];
+ cityLabels.forEach(({label,element,city})=>{
+  const v=vals[city.cell_index];const value=(v===null||v===undefined)?"No data":Number(v).toFixed(2)+" in";
+  element.innerHTML=city.name+"<small>"+value+"</small>";
+  const h=(v===null||v===undefined)?0:Math.max(.16,Math.sqrt(Math.max(0,Number(v))/Math.max(selectedMax(),.01))*24*Number($("heightScale").value));
+  label.position.set(city.x_km,city.y_km,h+.8);
  });
 }
 function renderFrame(i){
- if(!payload||!mesh)return;frame=i;const vals=payload.frames_in[i];let peak=0;
- for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(payload.max_in,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,payload.max_in))}
+ if(!payload||!mesh)return;frame=i;const vals=selectedFrames()[i];let peak=0;const displayMax=selectedMax();
+ for(let n=0;n<vals.length;n++){const v=Math.max(0,Number(vals[n])||0),h=Math.max(.16,Math.sqrt(v/Math.max(displayMax,0.01))*24*Number($("heightScale").value));peak=Math.max(peak,v);const m=new THREE.Matrix4();m.makeScale(1,1,h);m.setPosition(payload.x_km[n],payload.y_km[n],h/2);mesh.setMatrixAt(n,m);mesh.setColorAt(n,colorFor(v,displayMax))}
  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  $("validTime").textContent=payload.times[i]||"—";$("frameLabel").textContent="Cumulative precipitation · "+(i+1)+" of "+payload.times.length;
  $("frameValue").textContent=(i+1)+" / "+payload.times.length;$("timeStep").textContent=payload.times[i]||"—";$("maxValue").textContent=peak.toFixed(2)+" in";$("frame").value=i;updateCityReadouts(i);
 }
 async function loadData(){
- try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}if(leafletMap){leafletMap.remove();leafletMap=null;cityMarkers=[];}const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
+ try{if(playing){playing=false;clearInterval(timer);$("play").textContent="▶ Play";}if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null;}cityLabels.forEach(x=>scene.remove(x.label));cityLabels=[];const response=await fetch("data/"+currentPerspective+"_qpe_visualization.json.gz");if(!response.ok)throw new Error("Data file not found (HTTP "+response.status+").");
  const compressed=await response.arrayBuffer();let textData;
  if(typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));textData=await new Response(stream).text()}
  else throw new Error("This browser does not support gzip decompression. Use a current Chrome, Edge, or Firefox browser.");
@@ -111,19 +109,20 @@ async function loadData(){
  const cx=(Math.min(...payload.x_km)+Math.max(...payload.x_km))/2,cy=(Math.min(...payload.y_km)+Math.max(...payload.y_km))/2;
  mesh.position.set(-cx,-cy,0);const span=Math.max(Math.max(...payload.x_km)-Math.min(...payload.x_km),Math.max(...payload.y_km)-Math.min(...payload.y_km));
  camera.position.set(0,-span*1.1,span*.85);camera.up.set(0,0,1);controls.target.set(0,0,0);controls.update();
- $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initMap();
- $("legendMax").textContent=Number(payload.max_in).toFixed(2)+" in";error.style.display="none";renderFrame(0);
+ $("frame").disabled=false;$("play").disabled=false;$("reset").disabled=false;$("frame").max=payload.frames_in.length-1;$("subtitle").textContent=payload.perspective_title+" · "+payload.counties+" counties · "+payload.display_grid_cells.toLocaleString()+" display cells";initCityLabels();
+ $("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";error.style.display="none";renderFrame(0);
  }catch(e){error.innerHTML="<b>Could not load processed MRMS data</b>"+String(e.message||e)+"<br><small>Expected: data/qpe_visualization.json.gz</small>"}
 }
 $("perspective").addEventListener("change",e=>{currentPerspective=e.target.value;error.style.display="grid";error.innerHTML="<b>Loading perspective…</b>";loadData();});
 $("frame").addEventListener("input",e=>renderFrame(Number(e.target.value)));
+$("qpeMode").addEventListener("change",()=>{if(payload){$("legendMax").textContent=Number(selectedMax()).toFixed(2)+" in";renderFrame(frame);}});
 $("play").addEventListener("click",()=>{playing=!playing;$("play").textContent=playing?"Ⅱ Pause":"▶ Play";if(playing){timer=setInterval(()=>renderFrame((frame+1)%payload.frames_in.length),650)}else clearInterval(timer)});
 $("reset").addEventListener("click",()=>{playing=false;clearInterval(timer);$("play").textContent="▶ Play";renderFrame(0)});
 $("heightScale").addEventListener("input",e=>{$("scaleValue").textContent=Number(e.target.value).toFixed(1)+"×";if(payload)renderFrame(frame)});
 $("opacity").addEventListener("input",e=>{$("opacityValue").textContent=Math.round(Number(e.target.value)*100)+"%";if(material)material.opacity=Number(e.target.value)});
-function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}
+function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);labelRenderer.setSize(w,h)}
 new ResizeObserver(resize).observe(root);resize();
-renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)});
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);labelRenderer.render(scene,camera)});
 loadData();
 </script>
 </body></html>
